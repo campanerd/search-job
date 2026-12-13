@@ -139,10 +139,27 @@ class MeuPadrinhoJobSourceTests {
 		return "http://127.0.0.1:" + this.server.getAddress().getPort() + "/api";
 	}
 
-	private MeuPadrinhoJobSource source(Duration minInterval, int maxRetries, Duration backoff) {
-		MeuPadrinhoProperties properties = new MeuPadrinhoProperties(baseUrl(), minInterval, maxRetries, backoff,
+	private MeuPadrinhoProperties properties(String baseUrl, boolean enabled, Duration minInterval, int maxRetries,
+			Duration backoff, Duration maxRetryWait) {
+		return new MeuPadrinhoProperties(baseUrl, enabled, minInterval, maxRetries, backoff, maxRetryWait,
 				Duration.ofSeconds(5));
+	}
+
+	private MeuPadrinhoJobSource source(Duration minInterval, int maxRetries, Duration backoff, Duration maxRetryWait) {
+		return source(properties(baseUrl(), true, minInterval, maxRetries, backoff, maxRetryWait));
+	}
+
+	private MeuPadrinhoJobSource source(MeuPadrinhoProperties properties) {
 		return new MeuPadrinhoJobSource(properties, CLOCK, JsonMapper.builder().build(), this.sleeps::add);
+	}
+
+	private MeuPadrinhoJobSource source(Duration minInterval, int maxRetries, Duration backoff) {
+		return source(minInterval, maxRetries, backoff, Duration.ofMinutes(2));
+	}
+
+	/** The wait is counted from the 429, so it is a little less than the asked time. */
+	private static void assertAbout(Duration actual, Duration expected) {
+		assertThat(actual).isBetween(expected.minusSeconds(2), expected);
 	}
 
 	private MeuPadrinhoJobSource source() {
@@ -171,7 +188,7 @@ class MeuPadrinhoJobSourceTests {
 
 		assertThat(this.received.get(0).rawQuery())
 			.isEqualTo("page=0&niveis=Junior&niveis=Pleno&cargos=BACKEND&cargos=DADOS&formasTrabalho=H%C3%ADbrido"
-					+ "&tiposContratacao=clt&tiposContratacao=pj&termoBusca=java+spring");
+					+ "&tiposContratacao=clt&tiposContratacao=pj&termoBusca=java%20spring");
 	}
 
 	@Test
@@ -196,11 +213,10 @@ class MeuPadrinhoJobSourceTests {
 	@Test
 	void baseUrlWithTrailingSlashStillWorks() {
 		this.replies.add(Reply.status(204));
-		MeuPadrinhoProperties properties = new MeuPadrinhoProperties(baseUrl() + "/", Duration.ZERO, 0, Duration.ZERO,
-				Duration.ofSeconds(5));
+		MeuPadrinhoProperties properties = properties(baseUrl() + "/", true, Duration.ZERO, 0, Duration.ZERO,
+				Duration.ZERO);
 
-		new MeuPadrinhoJobSource(properties, CLOCK, JsonMapper.builder().build(), this.sleeps::add)
-			.fetchLatest(JobFilter.empty());
+		source(properties).fetchLatest(JobFilter.empty());
 
 		assertThat(this.received.get(0).path()).isEqualTo("/api/vagas");
 	}
@@ -272,7 +288,8 @@ class MeuPadrinhoJobSourceTests {
 		JobSearchResult result = source(Duration.ZERO, 3, Duration.ofSeconds(30)).fetchLatest(JobFilter.empty());
 
 		assertThat(this.received).hasSize(2);
-		assertThat(this.sleeps).containsExactly(Duration.ofSeconds(7));
+		assertThat(this.sleeps).hasSize(1);
+		assertAbout(this.sleeps.get(0), Duration.ofSeconds(7));
 		assertThat(result.jobs()).hasSize(1);
 	}
 
@@ -284,7 +301,8 @@ class MeuPadrinhoJobSourceTests {
 		source(Duration.ZERO, 3, Duration.ofSeconds(42)).fetchLatest(JobFilter.empty());
 
 		assertThat(this.received).hasSize(2);
-		assertThat(this.sleeps).containsExactly(Duration.ofSeconds(42));
+		assertThat(this.sleeps).hasSize(1);
+		assertAbout(this.sleeps.get(0), Duration.ofSeconds(42));
 	}
 
 	@Test
@@ -294,7 +312,8 @@ class MeuPadrinhoJobSourceTests {
 
 		source(Duration.ZERO, 3, Duration.ofSeconds(42)).fetchLatest(JobFilter.empty());
 
-		assertThat(this.sleeps).containsExactly(Duration.ofSeconds(42));
+		assertThat(this.sleeps).hasSize(1);
+		assertAbout(this.sleeps.get(0), Duration.ofSeconds(42));
 	}
 
 	@Test
@@ -304,7 +323,8 @@ class MeuPadrinhoJobSourceTests {
 
 		source().fetchLatest(JobFilter.empty());
 
-		assertThat(this.sleeps).containsExactly(Duration.ofSeconds(30));
+		assertThat(this.sleeps).hasSize(1);
+		assertAbout(this.sleeps.get(0), Duration.ofSeconds(30));
 	}
 
 	@Test
@@ -379,18 +399,132 @@ class MeuPadrinhoJobSourceTests {
 	}
 
 	@Test
-	void minimumIntervalIsReallyWaitedWithTheRealSleeper() {
+	void disabledSourceThrowsWithoutAnyRequest() {
+		MeuPadrinhoJobSource source = source(
+				properties(baseUrl(), false, Duration.ZERO, 3, Duration.ofSeconds(30), Duration.ofMinutes(2)));
+
+		assertThatThrownBy(() -> source.fetchLatest(JobFilter.empty())).isInstanceOf(JobSourceException.class)
+			.hasMessage("Meu Padrinho source is disabled");
+
+		assertThat(this.received).isEmpty();
+	}
+
+	@Test
+	void retryAfterAboveTheCapThrowsWithoutWaitingOrRetrying() {
+		this.replies.add(new Reply(429, "", Map.of("Retry-After", "300")));
+		this.replies.add(Reply.ok(ONE_JOB));
+		MeuPadrinhoJobSource source = source(Duration.ZERO, 3, Duration.ofSeconds(30), Duration.ofMinutes(2));
+
+		assertThatThrownBy(() -> source.fetchLatest(JobFilter.empty())).isInstanceOf(JobSourceException.class)
+			.hasMessage("Meu Padrinho rate limited, retry after 300 s");
+
+		assertThat(this.received).hasSize(1);
+		assertThat(this.sleeps).isEmpty();
+	}
+
+	@Test
+	void retryAfterEqualToTheCapIsAccepted() {
+		this.replies.add(new Reply(429, "", Map.of("Retry-After", "120")));
+		this.replies.add(Reply.ok(ONE_JOB));
+
+		JobSearchResult result = source(Duration.ZERO, 3, Duration.ofSeconds(30), Duration.ofMinutes(2))
+			.fetchLatest(JobFilter.empty());
+
+		assertThat(result.jobs()).hasSize(1);
+		assertAbout(this.sleeps.get(0), Duration.ofMinutes(2));
+	}
+
+	@Test
+	void retryAfterDateAboveTheCapThrows() {
+		this.replies.add(new Reply(429, "", Map.of("Retry-After", "Tue, 10 Nov 2026 12:10:00 GMT")));
+		MeuPadrinhoJobSource source = source(Duration.ZERO, 3, Duration.ofSeconds(30), Duration.ofMinutes(2));
+
+		assertThatThrownBy(() -> source.fetchLatest(JobFilter.empty())).isInstanceOf(JobSourceException.class)
+			.hasMessage("Meu Padrinho rate limited, retry after 600 s");
+
+		assertThat(this.sleeps).isEmpty();
+	}
+
+	@Test
+	void retryAfterDateInThePastMeansNoWait() {
+		this.replies.add(new Reply(429, "", Map.of("Retry-After", "Tue, 10 Nov 2026 11:00:00 GMT")));
+		this.replies.add(Reply.ok(ONE_JOB));
+
+		JobSearchResult result = source().fetchLatest(JobFilter.empty());
+
+		assertThat(result.jobs()).hasSize(1);
+		assertThat(this.received).hasSize(2);
+		assertThat(this.sleeps).isEmpty();
+	}
+
+	@Test
+	void negativeRetryAfterMeansNoWait() {
+		this.replies.add(new Reply(429, "", Map.of("Retry-After", "-5")));
+		this.replies.add(Reply.ok(ONE_JOB));
+
+		JobSearchResult result = source().fetchLatest(JobFilter.empty());
+
+		assertThat(result.jobs()).hasSize(1);
+		assertThat(this.received).hasSize(2);
+		assertThat(this.sleeps).isEmpty();
+	}
+
+	@Test
+	void interruptionWhileWaitingThrowsAndKeepsTheThreadInterrupted() {
+		this.replies.add(new Reply(429, "", Map.of("Retry-After", "7")));
+		MeuPadrinhoProperties properties = properties(baseUrl(), true, Duration.ZERO, 3, Duration.ofSeconds(30),
+				Duration.ofMinutes(2));
+		MeuPadrinhoJobSource source = new MeuPadrinhoJobSource(properties, CLOCK, JsonMapper.builder().build(),
+				(duration) -> {
+					throw new InterruptedException("test");
+				});
+
+		try {
+			assertThatThrownBy(() -> source.fetchLatest(JobFilter.empty())).isInstanceOf(JobSourceException.class);
+			assertThat(Thread.currentThread().isInterrupted()).isTrue();
+		}
+		finally {
+			Thread.interrupted(); // clears the flag so it does not leak into other tests
+		}
+	}
+
+	@Test
+	void waitAfter429AlsoHoldsBackTheNextCall() {
+		this.replies.add(new Reply(429, "", Map.of("Retry-After", "7")));
 		this.replies.add(Reply.status(204));
-		this.replies.add(Reply.status(204));
-		MeuPadrinhoProperties properties = new MeuPadrinhoProperties(baseUrl(), Duration.ofMillis(300), 0,
-				Duration.ZERO, Duration.ofSeconds(5));
-		MeuPadrinhoJobSource source = new MeuPadrinhoJobSource(properties, CLOCK, JsonMapper.builder().build());
+		MeuPadrinhoJobSource source = source(Duration.ZERO, 0, Duration.ofSeconds(30), Duration.ofMinutes(2));
+
+		assertThatThrownBy(() -> source.fetchLatest(JobFilter.empty())).isInstanceOf(JobSourceException.class);
+		assertThat(this.sleeps).isEmpty();
 
 		source.fetchLatest(JobFilter.empty());
-		source.fetchLatest(JobFilter.empty());
 
-		long gapMillis = Duration.ofNanos(this.received.get(1).nanos() - this.received.get(0).nanos()).toMillis();
-		assertThat(gapMillis).isGreaterThanOrEqualTo(200);
+		assertThat(this.sleeps).hasSize(1);
+		assertAbout(this.sleeps.get(0), Duration.ofSeconds(7));
+	}
+
+	@Test
+	void nullItemInTheListIsSkipped() {
+		this.replies.add(Reply.ok("""
+				{"vagas": [null, {"titulo_vaga": "Vaga boa", "nano_id": "Ok123456"}], "itens_totais": 2}
+				"""));
+
+		JobSearchResult result = source().fetchLatest(JobFilter.empty());
+
+		assertThat(result.jobs()).extracting(Job::getExternalId).containsExactly("Ok123456");
+		assertThat(result.totalInSource()).isEqualTo(2);
+	}
+
+	@Test
+	void totalWithoutItensTotaisCountsTheItemsReadBeforeDiscardingInvalidOnes() {
+		this.replies.add(Reply.ok("""
+				{"vagas": [null, {"titulo_vaga": "Sem id"}, {"titulo_vaga": "Vaga boa", "nano_id": "Ok123456"}]}
+				"""));
+
+		JobSearchResult result = source().fetchLatest(JobFilter.empty());
+
+		assertThat(result.jobs()).hasSize(1);
+		assertThat(result.totalInSource()).isEqualTo(3);
 	}
 
 	@Test

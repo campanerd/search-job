@@ -6,6 +6,12 @@ Enum application_status {
   DISCARDED
 }
 
+Enum sync_status {
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
 Enum requirement {
   REQUIRED
   PREFERRED
@@ -158,13 +164,21 @@ Table job_application {
 
 Table sync_run {
   id integer [pk, increment]
-  source text [not null]
+  source job_source [not null]
+  status sync_status [not null]
   started_at timestamp [not null]
-  finished_at timestamp
-  read_count integer
-  new_count integer
-  updated_count integer
-  deactivated_count integer
+  finished_at timestamp [note: 'null while RUNNING']
+  read_count integer [not null, default: 0]
+  new_count integer [not null, default: 0]
+  updated_count integer [not null, default: 0]
+  deactivated_count integer [not null, default: 0]
+  overflow integer [not null, default: 0, note: '1 = every job on the page was new, so some job may have been left behind']
+  message text [note: 'overflow warning or failure reason']
+
+  indexes {
+    started_at
+    source
+  }
 }
 
 Table search {

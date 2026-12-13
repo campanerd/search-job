@@ -45,7 +45,16 @@ class OpenApiTests {
 			.andExpect(jsonPath("$.paths['/profiles'].get.summary").value("List profiles"))
 			.andExpect(jsonPath("$.paths['/profiles/{id}'].get.summary").value("Get profile by id"))
 			.andExpect(jsonPath("$.paths['/profiles/{id}'].put.summary").value("Update profile"))
-			.andExpect(jsonPath("$.paths['/profiles/{id}'].delete.summary").value("Delete profile"));
+			.andExpect(jsonPath("$.paths['/profiles/{id}'].delete.summary").value("Delete profile"))
+			.andExpect(jsonPath("$.paths['/profiles/{profileId}/technologies'].get.tags[0]").value("Profiles"))
+			.andExpect(jsonPath("$.paths['/profiles/{profileId}/technologies'].get.summary")
+				.value("Get profile technologies"))
+			.andExpect(jsonPath("$.paths['/profiles/{profileId}/technologies'].get.responses['404']").exists())
+			.andExpect(jsonPath("$.paths['/profiles/{profileId}/technologies'].put.tags[0]").value("Profiles"))
+			.andExpect(jsonPath("$.paths['/profiles/{profileId}/technologies'].put.summary")
+				.value("Replace profile technologies"))
+			.andExpect(jsonPath("$.paths['/profiles/{profileId}/technologies'].put.responses['400']").exists())
+			.andExpect(jsonPath("$.paths['/profiles/{profileId}/technologies'].put.responses['404']").exists());
 	}
 
 	@Test

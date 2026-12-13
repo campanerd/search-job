@@ -166,3 +166,9 @@ Table sync_run {
   updated_count integer
   deactivated_count integer
 }
+
+Table search {
+  id integer [pk, increment]
+  query_key text [not null, unique, note: 'source + normalized filter; profiles with the same filter share one search']
+  last_run_at timestamp [note: 'null until the search runs for the first time']
+}

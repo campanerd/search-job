@@ -20,6 +20,8 @@ spring:
         format_sql: true
 
 server:
+  # Sem login, a API só pode ser alcançada pela própria máquina; para mudar, use SERVER_ADDRESS
+  address: 127.0.0.1
   port: 8765
 
 logging:

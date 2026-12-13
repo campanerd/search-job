@@ -6,6 +6,12 @@ Enum application_status {
   DISCARDED
 }
 
+Enum requirement {
+  REQUIRED
+  PREFERRED
+  AVOID
+}
+
 Enum job_source {
   MEU_PADRINHO
 }
@@ -120,6 +126,18 @@ Table job_technology {
 
   indexes {
     (job_id, technology_id) [pk]
+    technology_id
+  }
+}
+
+Table profile_technology {
+  profile_id integer [not null, ref: > profile.id]
+  technology_id integer [not null, ref: > technology.id]
+  requirement requirement [not null, note: 'REQUIRED = job must have it; PREFERRED = adds points (weight); AVOID = job that has it is dropped']
+  weight integer [not null, default: 1, note: 'only counts for PREFERRED']
+
+  indexes {
+    (profile_id, technology_id) [pk]
     technology_id
   }
 }

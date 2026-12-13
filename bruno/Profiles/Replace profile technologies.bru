@@ -1,0 +1,60 @@
+meta {
+  name: Replace profile technologies
+  type: http
+  seq: 7
+  tags: [
+    Profiles
+  ]
+}
+
+put {
+  url: {{baseUrl}}/profiles/:profileId/technologies
+  body: json
+  auth: inherit
+}
+
+params:path {
+  profileId: 1
+}
+
+body:json {
+  [
+    {
+      "name": "Java",
+      "requirement": "REQUIRED"
+    },
+    {
+      "name": "Spring",
+      "requirement": "PREFERRED",
+      "weight": 3
+    },
+    {
+      "name": "PHP",
+      "requirement": "AVOID"
+    }
+  ]
+}
+
+assert {
+  res.status: eq 200
+}
+
+tests {
+  test("returns the saved list ordered by name", function() {
+    const body = res.getBody();
+    expect(body).to.have.length(3);
+    expect(body.map(function(item) { return item.name; })).to.eql(["Java", "PHP", "Spring"]);
+  });
+
+  test("weight defaults to 1", function() {
+    expect(res.getBody()[0].weight).to.equal(1);
+  });
+}
+
+docs {
+  Replaces the whole list of technologies of the profile: the body is the complete list and an empty list clears it.
+  Each item has name (required, up to 100 characters), requirement (required: REQUIRED, PREFERRED or AVOID)
+  and weight (optional, 1 to 10, default 1). A technology is found by name (case-insensitive) or created if it does not exist yet.
+  Errors: 400 for blank or too long name, missing or invalid requirement, weight outside 1 to 10 or a technology repeated in the list;
+  404 if the profile does not exist.
+}

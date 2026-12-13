@@ -19,6 +19,8 @@ public class ProfileCommand {
 
 	private final UserQuery userQuery;
 
+	private final ProfileTechnologyRepository technologyRepository;
+
 	@Transactional
 	public Profile createProfile(ProfileRequest request) {
 		this.userQuery.getUser(request.userId());
@@ -48,7 +50,9 @@ public class ProfileCommand {
 
 	@Transactional
 	public void deleteProfile(Long id) {
-		this.repository.delete(this.query.getProfile(id));
+		Profile profile = this.query.getProfile(id);
+		this.technologyRepository.deleteByProfileId(id);
+		this.repository.delete(profile);
 	}
 
 	private static ResponseStatusException nameAlreadyExists(String name) {

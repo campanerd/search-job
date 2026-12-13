@@ -1,0 +1,54 @@
+meta {
+  name: Save application
+  type: http
+  seq: 2
+  tags: [
+    Applications
+  ]
+}
+
+put {
+  url: {{baseUrl}}/users/:userId/applications/:jobId
+  body: json
+  auth: inherit
+}
+
+params:path {
+  userId: 1
+  jobId: 1
+}
+
+body:json {
+  {
+    "status": "APPLIED",
+    "notes": "Sent the resume by e-mail"
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+tests {
+  test("returns the saved item with the status and the notes", function() {
+    const body = res.getBody();
+    expect(body.jobId).to.equal(1);
+    expect(body.status).to.equal("APPLIED");
+    expect(body.notes).to.equal("Sent the resume by e-mail");
+  });
+
+  test("appliedAt is filled because the status is APPLIED", function() {
+    expect(res.getBody().appliedAt).to.be.a("string");
+  });
+
+  test("the item has the job title", function() {
+    expect(res.getBody()).to.have.property("jobTitle");
+  });
+}
+
+docs {
+  Creates the application of the user to the job or updates the existing one (the body replaces the status and the notes;
+  missing notes clear them). status is required (SAVED, APPLIED, INTERVIEW, REJECTED or DISCARDED); notes is optional, up to 5000 characters.
+  appliedAt is filled the first time the status becomes APPLIED and never changes after that.
+  Errors: 400 for a missing or invalid status or notes longer than 5000 characters; 404 if the user or the job does not exist.
+}

@@ -1,0 +1,37 @@
+meta {
+  name: Get job by id
+  type: http
+  seq: 2
+  tags: [
+    Jobs
+  ]
+}
+
+get {
+  url: {{baseUrl}}/jobs/:id
+  body: none
+  auth: inherit
+}
+
+params:path {
+  id: 1
+}
+
+tests {
+  test("is 200 when the job exists and 404 when it does not", function() {
+    expect([200, 404]).to.include(res.getStatus());
+  });
+
+  test("a found job has the technologies as a list", function() {
+    if (res.getStatus() === 200) {
+      expect(res.getBody().technologies).to.be.an("array");
+    }
+  });
+}
+
+docs {
+  Detail of a job: all the fields of the list plus technologies (names, sorted ignoring case) and siteLink
+  (link to the job on the source website; null if it cannot be built, for example when the job has no slug).
+  The job id comes from the list (items[].id); the example id may not exist in your database.
+  Errors: 404 if the job does not exist; 400 if the id is not a number.
+}

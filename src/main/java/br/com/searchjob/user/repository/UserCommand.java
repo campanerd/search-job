@@ -1,5 +1,6 @@
 package br.com.searchjob.user.repository;
 
+import br.com.searchjob.jobapplication.repository.JobApplicationRepository;
 import br.com.searchjob.profile.repository.ProfileRepository;
 import br.com.searchjob.user.model.User;
 import lombok.RequiredArgsConstructor;
@@ -17,6 +18,8 @@ public class UserCommand {
 	private final UserQuery query;
 
 	private final ProfileRepository profileRepository;
+
+	private final JobApplicationRepository jobApplicationRepository;
 
 	@Transactional
 	public User createUser(String name) {
@@ -43,6 +46,9 @@ public class UserCommand {
 		User user = this.query.getUser(id);
 		if (this.profileRepository.existsByUserId(id)) {
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "User " + id + " still has profiles");
+		}
+		if (this.jobApplicationRepository.existsByUserId(id)) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "User " + id + " still has applications");
 		}
 		this.repository.delete(user);
 	}

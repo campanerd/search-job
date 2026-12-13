@@ -65,7 +65,7 @@ public class UserController {
 	@Operation(summary = "Delete user")
 	@ApiResponse(responseCode = "204", description = "User deleted")
 	@ApiResponse(responseCode = "404", description = "User not found")
-	@ApiResponse(responseCode = "409", description = "The user still has profiles")
+	@ApiResponse(responseCode = "409", description = "The user still has profiles or applications")
 	public void deleteUser(@PathVariable Long id) {
 		this.command.deleteUser(id);
 	}

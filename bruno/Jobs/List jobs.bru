@@ -8,18 +8,18 @@ meta {
 }
 
 get {
-  url: {{baseUrl}}/jobs?level=JUNIOR&title=java&page=0&size=5
+  url: {{baseUrl}}/jobs
   body: none
   auth: inherit
 }
 
 params:query {
-  level: JUNIOR
+  ~level: JUNIOR
   ~area: 
   ~workMode: 
   ~contractType: 
-  title: java
-  ~active: 
+  ~title: java
+  active: true
   page: 0
   size: 5
 }

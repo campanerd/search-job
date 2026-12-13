@@ -1,0 +1,37 @@
+meta {
+  name: List technologies
+  type: http
+  seq: 1
+  tags: [
+    Technologies
+  ]
+}
+
+get {
+  url: {{baseUrl}}/technologies
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~name: 
+  ~limit: 50
+}
+
+assert {
+  res.status: eq 200
+}
+
+tests {
+  test("returns a list with at most 50 technologies", function() {
+    expect(res.getBody()).to.be.an("array");
+    expect(res.getBody().length).to.be.at.most(50);
+  });
+}
+
+docs {
+  Technologies known by the system, ordered by name (case-insensitive).
+  Optional filters: name (part of the name, case-insensitive for ASCII letters) and limit (1 to 200, default 50).
+  An empty list means there is no technology yet (the table is filled by the sync and by PUT /profiles/{id}/technologies).
+  Errors: 400 if the limit is outside 1 to 200.
+}

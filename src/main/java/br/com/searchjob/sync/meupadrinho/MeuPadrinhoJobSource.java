@@ -55,9 +55,15 @@ public class MeuPadrinhoJobSource implements JobSource {
 
 	private final HttpClient httpClient;
 
+	// State of the wait between requests; always read and written inside synchronized
+	// methods
 	private long lastRequestNanos;
 
 	private boolean requestedBefore;
+
+	private long notBeforeNanos;
+
+	private boolean blocked;
 
 	public MeuPadrinhoJobSource(MeuPadrinhoProperties properties, Clock clock, JsonMapper jsonMapper) {
 		this(properties, clock, jsonMapper, Thread::sleep);
@@ -79,6 +85,9 @@ public class MeuPadrinhoJobSource implements JobSource {
 
 	@Override
 	public JobSearchResult fetchLatest(JobFilter filter) {
+		if (!this.properties.enabled()) {
+			throw new JobSourceException("Meu Padrinho source is disabled");
+		}
 		URI uri = buildUri(filter);
 		int retries = 0;
 		while (true) {
@@ -90,16 +99,35 @@ public class MeuPadrinhoJobSource implements JobSource {
 			if (status >= 200 && status < 300) {
 				return parse(response.body());
 			}
-			if (status == 429 && retries < this.properties.maxRetries()) {
-				retries++;
-				pause(retryDelay(response));
-				continue;
+			if (status == 429) {
+				Duration delay = retryDelay(response);
+				if (delay.compareTo(this.properties.maxRetryWait()) > 0) {
+					// Too long to wait here; the caller tries again in its next round
+					throw new JobSourceException("Meu Padrinho rate limited, retry after " + delay.toSeconds() + " s");
+				}
+				// Also holds back the next calls, not only this one
+				blockFor(delay);
+				if (retries < this.properties.maxRetries()) {
+					retries++;
+					continue;
+				}
 			}
 			throw new JobSourceException("Meu Padrinho answered with status " + status
 					+ (status == 429 ? " after " + retries + " retries" : ""));
 		}
 	}
 
+	/**
+	 * Builds the request address: always {@code page=0}, and one parameter per value for
+	 * each filter.
+	 * <p>
+	 * Not confirmed against the real API yet: whether several values of the same filter
+	 * (for example {@code niveis=Junior&niveis=Pleno}) count as "or", whether the levels
+	 * must be written with a capital letter ({@code Junior}) or in lower case, and
+	 * whether {@code termoBusca} looks only at the title. Only {@code niveis=junior}
+	 * (lower case) and {@code cargos=BACKEND} were seen working. Check this in the first
+	 * manual run.
+	 */
 	URI buildUri(JobFilter filter) {
 		List<String> params = new ArrayList<>();
 		params.add("page=0");
@@ -120,7 +148,8 @@ public class MeuPadrinhoJobSource implements JobSource {
 	}
 
 	private static String encode(String value) {
-		return URLEncoder.encode(value, StandardCharsets.UTF_8);
+		// URLEncoder writes a space as "+"; in a query "%20" is the safer way
+		return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20");
 	}
 
 	static String levelValue(Level level) {
@@ -161,7 +190,7 @@ public class MeuPadrinhoJobSource implements JobSource {
 	}
 
 	private HttpResponse<String> send(URI uri) {
-		waitMinInterval();
+		waitForTurn();
 		HttpRequest request = HttpRequest.newBuilder(uri)
 			.GET()
 			.timeout(this.properties.requestTimeout())
@@ -180,17 +209,37 @@ public class MeuPadrinhoJobSource implements JobSource {
 		}
 	}
 
-	/** Guarantees the minimum interval between the start of two requests. */
-	private synchronized void waitMinInterval() {
+	/**
+	 * Guarantees the minimum interval between the start of two requests and respects a
+	 * "not before" set by a 429.
+	 */
+	private synchronized void waitForTurn() {
+		long now = System.nanoTime();
+		Duration remaining = Duration.ZERO;
 		if (this.requestedBefore) {
-			long elapsed = System.nanoTime() - this.lastRequestNanos;
-			Duration remaining = this.properties.minInterval().minusNanos(elapsed);
-			if (remaining.isPositive()) {
-				pause(remaining);
+			remaining = this.properties.minInterval().minusNanos(now - this.lastRequestNanos);
+		}
+		if (this.blocked) {
+			Duration untilFree = Duration.ofNanos(this.notBeforeNanos - now);
+			if (untilFree.compareTo(remaining) > 0) {
+				remaining = untilFree;
 			}
 		}
+		pause(remaining);
 		this.requestedBefore = true;
 		this.lastRequestNanos = System.nanoTime();
+	}
+
+	/** No request may start during the given time (counted from now). */
+	private synchronized void blockFor(Duration duration) {
+		if (duration.isZero() || duration.isNegative()) {
+			return;
+		}
+		long candidate = System.nanoTime() + duration.toNanos();
+		if (!this.blocked || candidate - this.notBeforeNanos > 0) {
+			this.notBeforeNanos = candidate;
+			this.blocked = true;
+		}
 	}
 
 	private void pause(Duration duration) {
@@ -208,6 +257,7 @@ public class MeuPadrinhoJobSource implements JobSource {
 
 	/**
 	 * Retry-After in seconds or as an HTTP date; without it (or unreadable), the backoff.
+	 * A negative value or a date in the past means no wait.
 	 */
 	private Duration retryDelay(HttpResponse<String> response) {
 		String header = response.headers().firstValue("Retry-After").map(String::trim).orElse(null);
@@ -215,7 +265,8 @@ public class MeuPadrinhoJobSource implements JobSource {
 			return this.properties.retryBackoff();
 		}
 		try {
-			return Duration.ofSeconds(Long.parseLong(header));
+			long seconds = Long.parseLong(header);
+			return (seconds <= 0) ? Duration.ZERO : Duration.ofSeconds(seconds);
 		}
 		catch (NumberFormatException ex) {
 			// not seconds, try an HTTP date
@@ -246,14 +297,15 @@ public class MeuPadrinhoJobSource implements JobSource {
 		}
 		List<Job> jobs = new ArrayList<>();
 		for (MeuPadrinhoListResponse.Item item : envelope.jobs()) {
-			if (isBlank(item.nanoId()) || isBlank(item.title())) {
+			if (item == null || isBlank(item.nanoId()) || isBlank(item.title())) {
 				// A job without id or title cannot be stored
 				log.warn("Skipping a Meu Padrinho item without nano_id or title");
 				continue;
 			}
 			jobs.add(this.mapper.toJob(item));
 		}
-		int total = (envelope.totalItems() != null) ? envelope.totalItems() : jobs.size();
+		// Without itens_totais the total is the number of items read, before discarding
+		int total = (envelope.totalItems() != null) ? envelope.totalItems() : envelope.jobs().size();
 		return new JobSearchResult(jobs, total);
 	}
 

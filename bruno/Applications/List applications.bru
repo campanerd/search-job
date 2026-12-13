@@ -1,0 +1,51 @@
+meta {
+  name: List applications
+  type: http
+  seq: 1
+  tags: [
+    Applications
+  ]
+}
+
+get {
+  url: {{baseUrl}}/users/:userId/applications
+  body: none
+  auth: inherit
+}
+
+params:query {
+  status: 
+}
+
+params:path {
+  userId: 1
+}
+
+assert {
+  res.status: eq 200
+}
+
+tests {
+  test("returns a list ordered from the most recently updated to the oldest", function() {
+    const body = res.getBody();
+    expect(body).to.be.an("array");
+    for (let i = 1; i < body.length; i++) {
+      expect(body[i - 1].updatedAt >= body[i].updatedAt).to.equal(true);
+    }
+  });
+
+  test("each item has the job title and the status", function() {
+    res.getBody().forEach(function(item) {
+      expect(item).to.have.property("jobId");
+      expect(item).to.have.property("jobTitle");
+      expect(item).to.have.property("status");
+    });
+  });
+}
+
+docs {
+  Lists the applications of the user, most recently updated first, with the job title and company.
+  The optional status filters the list (SAVED, APPLIED, INTERVIEW, REJECTED or DISCARDED); leave it empty to list all.
+  Each item: jobId, jobTitle, company, status, appliedAt, notes and updatedAt.
+  Errors: 400 for an invalid status; 404 if the user does not exist.
+}

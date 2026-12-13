@@ -1,6 +1,7 @@
 package br.com.searchjob.config;
 
 import java.io.IOException;
+import java.net.ConnectException;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -47,9 +48,9 @@ class ServerBindingTests {
 		assumeTrue(networkAddress != null, "this machine has no non-loopback IPv4 address");
 		assertThatThrownBy(() -> {
 			try (Socket socket = new Socket()) {
-				socket.connect(new InetSocketAddress(networkAddress, this.port), 2000);
+				socket.connect(new InetSocketAddress(networkAddress, this.port), 5000);
 			}
-		}).isInstanceOf(IOException.class);
+		}).isInstanceOf(ConnectException.class);
 	}
 
 	private static InetAddress findNetworkIpv4Address() throws IOException {

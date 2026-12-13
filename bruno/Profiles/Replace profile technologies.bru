@@ -1,0 +1,179 @@
+meta {
+  name: Replace profile technologies
+  type: http
+  seq: 7
+  tags: [
+    Profiles
+  ]
+}
+
+put {
+  url: {{baseUrl}}/profiles/:profileId/technologies
+  body: json
+  auth: inherit
+}
+
+params:path {
+  profileId: 
+}
+
+body:json {
+  [
+    {
+      "name": "",
+      "requirement": "REQUIRED",
+      "weight": 0
+    }
+  ]
+}
+
+docs {
+  The body is the complete list: it replaces the current one and an empty list clears it. A technology is found by name (case-insensitive) or created if it does not exist yet.
+}
+
+example {
+  name: 200 Response
+  description: Saved technologies ordered by name
+  
+  request: {
+    url: {{baseUrl}}/profiles/:profileId/technologies
+    method: PUT
+    mode: json
+    params:path: {
+      profileId: 
+    }
+  
+    body:json: {
+      [
+        {
+          "name": "",
+          "requirement": "REQUIRED",
+          "weight": 0
+        }
+      ]
+    }
+  }
+  
+  response: {
+    headers: {
+      Content-Type: */*
+    }
+  
+    status: {
+      code: 200
+      text: OK
+    }
+  
+    body: {
+      type: text
+      content: '''
+        [
+          {
+            "technologyId": 0,
+            "name": "",
+            "requirement": "REQUIRED",
+            "weight": 0
+          }
+        ]
+      '''
+    }
+  }
+}
+
+example {
+  name: 400 Response
+  description: Blank or too long name, missing or invalid requirement, weight outside 1 to 10 or technology repeated in the list
+  
+  request: {
+    url: {{baseUrl}}/profiles/:profileId/technologies
+    method: PUT
+    mode: json
+    params:path: {
+      profileId: 
+    }
+  
+    body:json: {
+      [
+        {
+          "name": "",
+          "requirement": "REQUIRED",
+          "weight": 0
+        }
+      ]
+    }
+  }
+  
+  response: {
+    headers: {
+      Content-Type: */*
+    }
+  
+    status: {
+      code: 400
+      text: Bad Request
+    }
+  
+    body: {
+      type: text
+      content: '''
+        [
+          {
+            "technologyId": 0,
+            "name": "",
+            "requirement": "REQUIRED",
+            "weight": 0
+          }
+        ]
+      '''
+    }
+  }
+}
+
+example {
+  name: 404 Response
+  description: Profile not found
+  
+  request: {
+    url: {{baseUrl}}/profiles/:profileId/technologies
+    method: PUT
+    mode: json
+    params:path: {
+      profileId: 
+    }
+  
+    body:json: {
+      [
+        {
+          "name": "",
+          "requirement": "REQUIRED",
+          "weight": 0
+        }
+      ]
+    }
+  }
+  
+  response: {
+    headers: {
+      Content-Type: */*
+    }
+  
+    status: {
+      code: 404
+      text: Not Found
+    }
+  
+    body: {
+      type: text
+      content: '''
+        [
+          {
+            "technologyId": 0,
+            "name": "",
+            "requirement": "REQUIRED",
+            "weight": 0
+          }
+        ]
+      '''
+    }
+  }
+}

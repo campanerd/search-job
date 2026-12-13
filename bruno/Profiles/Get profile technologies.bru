@@ -1,0 +1,100 @@
+meta {
+  name: Get profile technologies
+  type: http
+  seq: 6
+  tags: [
+    Profiles
+  ]
+}
+
+get {
+  url: {{baseUrl}}/profiles/:profileId/technologies
+  body: none
+  auth: inherit
+}
+
+params:path {
+  profileId: 
+}
+
+docs {
+  Technologies of the profile with their requirement and weight.
+}
+
+example {
+  name: 200 Response
+  description: Technologies ordered by name (empty if the profile has none)
+  
+  request: {
+    url: {{baseUrl}}/profiles/:profileId/technologies
+    method: GET
+    mode: none
+    params:path: {
+      profileId: 
+    }
+  }
+  
+  response: {
+    headers: {
+      Content-Type: */*
+    }
+  
+    status: {
+      code: 200
+      text: OK
+    }
+  
+    body: {
+      type: text
+      content: '''
+        [
+          {
+            "technologyId": 0,
+            "name": "",
+            "requirement": "REQUIRED",
+            "weight": 0
+          }
+        ]
+      '''
+    }
+  }
+}
+
+example {
+  name: 404 Response
+  description: Profile not found
+  
+  request: {
+    url: {{baseUrl}}/profiles/:profileId/technologies
+    method: GET
+    mode: none
+    params:path: {
+      profileId: 
+    }
+  }
+  
+  response: {
+    headers: {
+      Content-Type: */*
+    }
+  
+    status: {
+      code: 404
+      text: Not Found
+    }
+  
+    body: {
+      type: text
+      content: '''
+        [
+          {
+            "technologyId": 0,
+            "name": "",
+            "requirement": "REQUIRED",
+            "weight": 0
+          }
+        ]
+      '''
+    }
+  }
+}

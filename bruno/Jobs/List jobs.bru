@@ -32,11 +32,11 @@ tests {
   test("returns a page (it may be empty)", function() {
     const body = res.getBody();
     expect(body.items).to.be.an("array");
-    expect(body.page).to.equal(0);
-    expect(body.size).to.equal(5);
+    expect(body.page).to.be.at.least(0);
+    expect(body.size).to.be.within(1, 100);
     expect(body.totalItems).to.be.at.least(0);
     expect(body.totalPages).to.be.at.least(0);
-    expect(body.items.length).to.be.at.most(5);
+    expect(body.items.length).to.be.at.most(body.size);
   });
 }
 

@@ -55,6 +55,6 @@ docs {
   size defaults to 20, from 1 to 100.
   Each run: id, source, status (RUNNING, SUCCEEDED, FAILED), startedAt, finishedAt, readCount (jobs seen), newCount (saved),
   updatedCount (already stored, seen again), deactivatedCount (became inactive), overflow, message.
-  overflow = true means every job of a full page was new, so older jobs may have been left behind (see message).
+  overflow = true means every job read was new and the source has more, so older jobs may have been left behind (see message).
   Errors: 400 for a negative page or a size outside 1 to 100.
 }

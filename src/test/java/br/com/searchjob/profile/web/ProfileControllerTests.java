@@ -270,6 +270,82 @@ class ProfileControllerTests {
 		this.mockMvc.perform(delete("/users/" + this.userId)).andExpect(status().isNoContent());
 	}
 
+	// intent: texto livre opcional (o que o usuário procura), até 4000 caracteres
+	@Test
+	void createsProfileWithIntentAndTrimsIt() throws Exception {
+		String body = "{\"userId\":" + this.userId + ",\"name\":\"Ana\",\"intent\":\"  Vaga de Java remota  \"}";
+
+		this.mockMvc.perform(post("/profiles").contentType(MediaType.APPLICATION_JSON).content(body))
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.intent").value("Vaga de Java remota"));
+	}
+
+	@Test
+	void requestsWithoutIntentKeepWorkingAndTheIntentIsNull() throws Exception {
+		long id = createProfile("Ana");
+
+		this.mockMvc.perform(get("/profiles/" + id))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.intent").isEmpty());
+		this.mockMvc.perform(get("/profiles").param("userId", String.valueOf(this.userId)))
+			.andExpect(jsonPath("$[0].intent").isEmpty());
+	}
+
+	@Test
+	void turnsBlankIntentIntoNullOnCreate() throws Exception {
+		String body = "{\"userId\":" + this.userId + ",\"name\":\"Ana\",\"intent\":\"   \"}";
+
+		this.mockMvc.perform(post("/profiles").contentType(MediaType.APPLICATION_JSON).content(body))
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.intent").isEmpty());
+	}
+
+	@Test
+	void updatesIntentAndKeepsItWhenTheUpdateDoesNotSendIt() throws Exception {
+		long id = createProfile("Ana");
+		String withIntent = "{\"userId\":" + this.userId + ",\"name\":\"Ana\",\"intent\":\"Backend junior\"}";
+
+		this.mockMvc.perform(put("/profiles/" + id).contentType(MediaType.APPLICATION_JSON).content(withIntent))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.intent").value("Backend junior"));
+
+		this.mockMvc.perform(put("/profiles/" + id).contentType(MediaType.APPLICATION_JSON).content(body("Ana Java")))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.name").value("Ana Java"))
+			.andExpect(jsonPath("$.intent").value("Backend junior"));
+		this.mockMvc.perform(get("/profiles/" + id)).andExpect(jsonPath("$.intent").value("Backend junior"));
+	}
+
+	@Test
+	void aBlankIntentOnUpdateClearsIt() throws Exception {
+		long id = createProfile("Ana");
+		this.mockMvc
+			.perform(put("/profiles/" + id).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"userId\":" + this.userId + ",\"name\":\"Ana\",\"intent\":\"Algo\"}"))
+			.andExpect(status().isOk());
+
+		this.mockMvc
+			.perform(put("/profiles/" + id).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"userId\":" + this.userId + ",\"name\":\"Ana\",\"intent\":\"\"}"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.intent").isEmpty());
+		this.mockMvc.perform(get("/profiles/" + id)).andExpect(jsonPath("$.intent").isEmpty());
+	}
+
+	@Test
+	void acceptsIntentWithExactlyTheLimitAndRejectsLonger() throws Exception {
+		long id = createProfile("Ana");
+		String atLimit = "{\"userId\":" + this.userId + ",\"name\":\"Ana\",\"intent\":\"" + "a".repeat(4000) + "\"}";
+		String tooLong = "{\"userId\":" + this.userId + ",\"name\":\"Bia\",\"intent\":\"" + "a".repeat(4001) + "\"}";
+
+		this.mockMvc.perform(put("/profiles/" + id).contentType(MediaType.APPLICATION_JSON).content(atLimit))
+			.andExpect(status().isOk());
+		this.mockMvc.perform(post("/profiles").contentType(MediaType.APPLICATION_JSON).content(tooLong))
+			.andExpect(status().isBadRequest());
+		this.mockMvc.perform(put("/profiles/" + id).contentType(MediaType.APPLICATION_JSON).content(tooLong))
+			.andExpect(status().isBadRequest());
+	}
+
 	private String body(String name) {
 		return body(this.userId, name);
 	}

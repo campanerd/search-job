@@ -30,7 +30,10 @@ public record ProfileRequest(
 		String state,
 
 		@PositiveOrZero
-		Integer minSalary
+		Integer minSalary,
+
+		@Size(max = 4000)
+		String intent
 
 ) {
 }

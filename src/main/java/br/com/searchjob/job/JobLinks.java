@@ -3,9 +3,13 @@ package br.com.searchjob.job;
 import br.com.searchjob.job.enums.Source;
 import br.com.searchjob.job.model.Job;
 
+import java.util.Locale;
+
 /**
- * Monta o link da vaga no site da fonte. Só o Meu Padrinho tem esse formato conhecido;
- * para as outras fontes o link do site é desconhecido e o resultado é {@code null}.
+ * Monta o link da vaga no site da fonte. O Meu Padrinho tem formato conhecido (montado a
+ * partir do {@code externalId} e do {@code slug}). No Himalayas o endereço da vaga no
+ * site deles já vem pronto e é guardado no {@code slug}. Para as outras fontes o link do
+ * site é desconhecido e o resultado é {@code null}.
  */
 public final class JobLinks {
 
@@ -24,14 +28,26 @@ public final class JobLinks {
 	}
 
 	/**
-	 * Devolve {@code null} se a fonte não tem link conhecido ou se faltam o
-	 * {@code externalId} ou o {@code slug}.
+	 * Devolve {@code null} se a fonte não tem link conhecido ou se faltam os dados da
+	 * fonte: o {@code externalId} e o {@code slug} no Meu Padrinho; um {@code slug} que
+	 * seja um endereço http(s) no Himalayas (o link usado exatamente como veio).
 	 */
 	public static String siteLink(Source source, String externalId, String slug) {
+		if (source == Source.HIMALAYAS) {
+			return isWebAddress(slug) ? slug : null;
+		}
 		if (source != Source.MEU_PADRINHO || isBlank(externalId) || isBlank(slug)) {
 			return null;
 		}
 		return MEU_PADRINHO_JOB_URL + externalId + "-" + slug;
+	}
+
+	private static boolean isWebAddress(String value) {
+		if (isBlank(value)) {
+			return false;
+		}
+		String lower = value.toLowerCase(Locale.ROOT);
+		return lower.startsWith("https://") || lower.startsWith("http://");
 	}
 
 	private static boolean isBlank(String value) {

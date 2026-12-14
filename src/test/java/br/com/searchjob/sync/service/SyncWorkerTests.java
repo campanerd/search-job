@@ -10,6 +10,7 @@ import br.com.searchjob.sync.JobSearchResult;
 import br.com.searchjob.sync.SyncProperties;
 import br.com.searchjob.sync.SyncTestConfiguration;
 import br.com.searchjob.sync.enums.SyncStatus;
+import br.com.searchjob.sync.model.Search;
 import br.com.searchjob.sync.model.SyncRun;
 import br.com.searchjob.sync.repository.SearchRepository;
 import br.com.searchjob.sync.repository.SyncRunRepository;
@@ -25,6 +26,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -104,7 +106,9 @@ class SyncWorkerTests {
 	}
 
 	@Test
-	void sameJobInTwoSearchesOfTheSameRunIsSavedOnce() {
+	void sameJobInTwoSearchesOfTheSameRunIsSavedAndCountedOnce() {
+		// D2: the second search finds the job that the first one just saved; it is not
+		// written again and is not counted as "updated"
 		SyncRun run = newRun();
 		this.source.alwaysRespondWith(new JobSearchResult(List.of(FakeJobSource.job("A1", "Java dev")), 1));
 
@@ -113,8 +117,54 @@ class SyncWorkerTests {
 		SyncRun finished = this.runRepository.findById(run.getId()).orElseThrow();
 		assertThat(finished.getReadCount()).isEqualTo(2);
 		assertThat(finished.getNewCount()).isEqualTo(1);
-		assertThat(finished.getUpdatedCount()).isEqualTo(1);
+		assertThat(finished.getUpdatedCount()).isZero();
 		assertThat(this.jobRepository.count()).isEqualTo(1);
+	}
+
+	@Test
+	void knownJobFoundByTwoSearchesIsCountedAsUpdatedOnce() {
+		this.jobRepository.save(FakeJobSource.job("A1", "Java dev"));
+		SyncRun run = newRun();
+		this.source.alwaysRespondWith(new JobSearchResult(List.of(FakeJobSource.job("A1", "Java dev")), 1));
+
+		worker(20).run(run.getId(), this.source, List.of(term("java"), term("backend")));
+
+		SyncRun finished = this.runRepository.findById(run.getId()).orElseThrow();
+		assertThat(finished.getReadCount()).isEqualTo(2);
+		assertThat(finished.getNewCount()).isZero();
+		assertThat(finished.getUpdatedCount()).isEqualTo(1);
+	}
+
+	@Test
+	void jobThatWasNewInAnEarlierSearchOfTheRunStillCountsAsNewForTheOverflow() {
+		SyncRun run = newRun();
+		JobSearchResult truncated = new JobSearchResult(List.of(FakeJobSource.job("A1", "Java dev")), 500, Map.of(),
+				true, List.of());
+		this.source.alwaysRespondWith(truncated);
+
+		worker(20).run(run.getId(), this.source, List.of(term("java"), term("backend")));
+
+		SyncRun finished = this.runRepository.findById(run.getId()).orElseThrow();
+		// Both searches read only new jobs (the second one the one the first one saved)
+		assertThat(finished.isOverflow()).isTrue();
+		assertThat(finished.getMessage()).contains("Overflow in 2 search(es)");
+	}
+
+	@Test
+	void filtersThatTheSourceUnderstandsAsTheSameRequestShareOneSearch() {
+		// I5: the source ignores the level, so the two filters are one download
+		this.source.normalizeWith((filter) -> new JobFilter(null, null, null, null, filter.searchTerm()));
+		SyncRun run = newRun();
+		List<JobFilter> filters = List.of(new JobFilter(Set.of(Level.JUNIOR), null, null, null, "java"),
+				new JobFilter(Set.of(Level.SENIOR), null, null, null, "java"));
+
+		worker(20).run(run.getId(), this.source, filters);
+
+		assertThat(this.source.calls()).containsExactly(new JobFilter(null, null, null, null, "java"));
+		assertThat(this.searchRepository.findAll()).extracting(Search::getQueryKey)
+			.containsExactly("MEU_PADRINHO|levels=|areas=|workModes=|contractTypes=|term=java");
+		SyncRun finished = this.runRepository.findById(run.getId()).orElseThrow();
+		assertThat(finished.getMessage()).isEqualTo("Searches made: 1.");
 	}
 
 	@Test
@@ -133,7 +183,9 @@ class SyncWorkerTests {
 
 	private SyncWorker worker(int maxSearches) {
 		return new SyncWorker(this.runRepository, this.searchRepository, this.jobRepository, this.writer,
-				new SyncProperties(maxSearches, Duration.ofMinutes(30)), this.clock);
+				new SyncProperties(maxSearches, Duration.ofMinutes(30), 30, 50, new SyncProperties.Verify(14),
+						new SyncProperties.Schedule(false, "0 0 7 * * *", "")),
+				this.clock);
 	}
 
 	private SyncRun newRun() {

@@ -23,6 +23,9 @@ public class User {
 	@Column(nullable = false, length = 100)
 	private String name;
 
+	@Column(columnDefinition = "TEXT")
+	private String about;
+
 	@CreationTimestamp
 	private LocalDateTime createdAt;
 
@@ -35,6 +38,10 @@ public class User {
 
 	public void rename(String name) {
 		this.name = name;
+	}
+
+	public void changeAbout(String about) {
+		this.about = about;
 	}
 
 }

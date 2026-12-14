@@ -18,6 +18,13 @@ Enum requirement {
   AVOID
 }
 
+Enum skill_level {
+  STUDYING
+  BASIC
+  INTERMEDIATE
+  ADVANCED
+}
+
 Enum job_source {
   MEU_PADRINHO
 }
@@ -61,6 +68,7 @@ Enum contract_type {
 Table app_user {
   id integer [pk, increment]
   name text [not null, note: 'unique, ignoring case (COLLATE NOCASE)']
+  about text [note: 'optional; free text with extra knowledge and experience, up to 4000 characters']
   created_at timestamp [not null]
   updated_at timestamp [not null]
 
@@ -80,6 +88,7 @@ Table profile {
   city text [note: 'optional']
   state text [note: 'optional']
   min_salary integer [note: 'optional']
+  intent text [note: 'optional; free text with what the user is looking for, up to 4000 characters']
   created_at timestamp [not null]
   updated_at timestamp [not null]
 
@@ -92,7 +101,7 @@ Table job {
   id integer [pk, increment]
   source job_source [not null, note: 'where the job came from; for now only MEU_PADRINHO']
   external_id text [not null, note: 'job id at the source (nano_id at Meu Padrinho)']
-  slug text [note: 'title part of the job page address at the source']
+  slug text [note: 'Meu Padrinho: title part of the job page address; Himalayas: the full address of the job on their site (the link back to it); ITJobs: the slug the source gives (not a link)']
   title text [not null]
   company text
   platform text [note: 'where the job was published (LinkedIn, Gupy...)']
@@ -145,6 +154,40 @@ Table profile_technology {
   indexes {
     (profile_id, technology_id) [pk]
     technology_id
+  }
+}
+
+Table user_skill {
+  id integer [pk, increment]
+  user_id integer [not null, ref: > app_user.id]
+  technology_id integer [not null, ref: > technology.id]
+  level skill_level [not null, note: 'level the user says to have in the technology']
+  created_at timestamp [not null]
+
+  indexes {
+    (user_id, technology_id) [unique]
+    technology_id
+  }
+}
+
+Table job_analysis {
+  job_id integer [pk, ref: - job.id, note: 'one analysis per job; a new one replaces the old one']
+  requirements text [not null, note: 'JSON list of requirements the AI found: name, kind (TECHNOLOGY, EXPERIENCE, LANGUAGE, OTHER), required']
+  model varchar(100) [not null, note: 'model that wrote it, or source-technologies when the job had no description']
+  created_at timestamp [not null]
+}
+
+Table application_answer {
+  id integer [pk, increment]
+  user_id integer [not null, ref: > app_user.id]
+  job_id integer [not null, ref: > job.id]
+  question text [not null, note: 'question of the company form, up to 2000 characters']
+  answer text [not null, note: 'draft written by the AI']
+  undeclared_claims text [not null, note: 'JSON list of texts: what the draft says that the user did not declare (skills, profile technologies, about text)']
+  created_at timestamp [not null]
+
+  indexes {
+    (user_id, job_id)
   }
 }
 

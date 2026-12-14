@@ -33,7 +33,12 @@ public class SyncRun {
 	@Column(nullable = false, length = 20)
 	private SyncStatus status;
 
-	@Column(nullable = false, updatable = false)
+	/**
+	 * When the work began. A run is created when it is asked for and may wait in the
+	 * queue behind another one, so the worker moves this to the moment it really starts
+	 * (see {@link #markStarted}).
+	 */
+	@Column(nullable = false)
 	private LocalDateTime startedAt;
 
 	private LocalDateTime finishedAt;
@@ -51,7 +56,8 @@ public class SyncRun {
 	private int deactivatedCount;
 
 	/**
-	 * True when every job on the page was new, so some job may have been left behind.
+	 * True when every job read was new and the source said it had more, so some job may
+	 * have been left behind.
 	 */
 	@Column(nullable = false, columnDefinition = "INTEGER")
 	private boolean overflow;
@@ -65,6 +71,16 @@ public class SyncRun {
 	public SyncRun(Source source, LocalDateTime now) {
 		this.source = source;
 		this.status = SyncStatus.RUNNING;
+		this.startedAt = now;
+	}
+
+	/**
+	 * Records the moment the work really began (the run was created when it was asked for
+	 * and may have waited in the queue).
+	 * @throws IllegalStateException if the run is not {@code RUNNING}
+	 */
+	public void markStarted(LocalDateTime now) {
+		requireRunning();
 		this.startedAt = now;
 	}
 

@@ -1,0 +1,77 @@
+meta {
+  name: Analyze job requirements
+  type: http
+  seq: 1
+  tags: [
+    AI
+  ]
+}
+
+post {
+  url: {{baseUrl}}/jobs/:jobId/analysis
+  body: none
+  auth: inherit
+}
+
+params:query {
+  userId: 1
+  refresh: false
+}
+
+params:path {
+  jobId: 1
+}
+
+script:pre-request {
+  // bru run does not add the params:query block to the URL (the URL has no query string so that
+  // scripts/bruno-sync.mjs can match it), so the query string is added here, once
+  const url = req.getUrl();
+  if (url.indexOf("?") < 0) {
+    req.setUrl(url + "?userId=1&refresh=false");
+  }
+}
+
+assert {
+  res.status: in [200, 404, 422, 429, 502, 503]
+}
+
+tests {
+  // The result depends on what is stored and on the AI being on: with the AI off (the default) the API answers 503
+  // (after checking that the job and the user exist, which is 404); a job without description or technologies is 422
+  test("answers 200, 404, 422, 429, 502 or 503 (never an unexpected status)", function() {
+    expect([200, 404, 422, 429, 502, 503]).to.include(res.getStatus());
+  });
+
+  test("an error has a detail written in Portuguese", function() {
+    if ([422, 429, 502, 503].indexOf(res.getStatus()) < 0) {
+      return;
+    }
+    expect(res.getBody().detail).to.be.a("string").and.not.empty;
+  });
+
+  test("when it works, every requirement is HAVE, MISSING or UNKNOWN and the counts add up", function() {
+    if (res.getStatus() !== 200) {
+      return;
+    }
+    const body = res.getBody();
+    expect(body.requirements).to.be.an("array");
+    body.requirements.forEach(function(item) {
+      expect(["HAVE", "MISSING", "UNKNOWN"]).to.include(item.status);
+      expect(["TECHNOLOGY", "EXPERIENCE", "LANGUAGE", "OTHER"]).to.include(item.kind);
+      expect(item.required).to.be.a("boolean");
+    });
+    expect(body.counts.have + body.counts.missing + body.counts.unknown).to.equal(body.requirements.length);
+    expect(body.cached).to.be.a("boolean");
+  });
+}
+
+docs {
+  The model reads the description of the job (and the technologies the source gave) and lists its requirements
+  (name, kind TECHNOLOGY, EXPERIENCE, LANGUAGE or OTHER, required). The list is saved per job and reused; refresh=true asks
+  the model again. Every call compares the list with the skills of the user: each requirement is HAVE (with the level of the
+  skill), MISSING (a technology the user has no skill for) or UNKNOWN (not a technology, nothing to compare).
+  The AI is off by default (it needs ai.enabled=true and the variable AI_API_KEY): then this API answers 503 with a
+  message in Portuguese. To read a saved analysis with the AI off, use "Get job analysis".
+  Errors: 404 job or user not found; 422 the job has no description and no technologies; 429 daily limit reached
+  (ai.max-requests-per-day) or the provider refused; 502 the provider failed or answered something unusable; 503 the AI is off.
+}

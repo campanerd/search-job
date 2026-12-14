@@ -1,0 +1,67 @@
+meta {
+  name: Create application answer
+  type: http
+  seq: 8
+  tags: [
+    AI
+  ]
+}
+
+post {
+  url: {{baseUrl}}/users/:userId/jobs/:jobId/answers
+  body: json
+  auth: inherit
+}
+
+params:path {
+  userId: 1
+  jobId: 1
+}
+
+body:json {
+  {
+    "question": "Why do you want to work with us?",
+    "onlyDeclared": false
+  }
+}
+
+assert {
+  res.status: in [201, 404, 409, 429, 502, 503]
+}
+
+tests {
+  // With the AI off (the default) the API answers 503; a missing user or job is 404; the history of the job may be full (409)
+  test("answers 201, 404, 409, 429, 502 or 503 (never an unexpected status)", function() {
+    expect([201, 404, 409, 429, 502, 503]).to.include(res.getStatus());
+  });
+
+  test("an error has a detail written in Portuguese", function() {
+    if ([409, 429, 502, 503].indexOf(res.getStatus()) < 0) {
+      return;
+    }
+    expect(res.getBody().detail).to.be.a("string").and.not.empty;
+  });
+
+  test("when it works, the draft comes with the list of undeclared claims", function() {
+    if (res.getStatus() !== 201) {
+      return;
+    }
+    const body = res.getBody();
+    expect(body.id).to.be.a("number");
+    expect(body.answer).to.be.a("string").and.not.empty;
+    expect(body.undeclaredClaims).to.be.an("array");
+    expect(body.question).to.equal("Why do you want to work with us?");
+  });
+}
+
+docs {
+  Writes a draft of the answer to a question of the company form, using the skills, the about text and the profile
+  technologies of the user, and the job. By default the draft adapts to what the job asks for, as if the candidate knew it;
+  undeclaredClaims lists what the draft says that the user did not declare (skills, technologies of the profiles, about text),
+  to be confirmed before sending. onlyDeclared=true asks for a draft that claims nothing undeclared. The draft is saved in
+  the history (at most ai.max-answers-per-job, 20 by default, per user and job). Nothing is sent to the company.
+  Needs ai.enabled=true and the variable AI_API_KEY (503 otherwise).
+  Errors: 400 blank question or longer than 2000 characters; 404 user or job not found;
+  409 the history of the job is full; 429 daily limit reached or the provider refused; 502 the provider failed or answered
+  something unusable; 503 the AI is off.
+}

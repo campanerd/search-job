@@ -1,0 +1,45 @@
+meta {
+  name: Replace user skills - repeated technology
+  type: http
+  seq: 8
+  tags: [
+    Users
+  ]
+}
+
+put {
+  url: {{baseUrl}}/users/:userId/skills
+  body: json
+  auth: inherit
+}
+
+params:path {
+  userId: 1
+}
+
+body:json {
+  [
+    {
+      "name": "Java",
+      "level": "BASIC"
+    },
+    {
+      "name": "java",
+      "level": "ADVANCED"
+    }
+  ]
+}
+
+assert {
+  res.status: eq 400
+}
+
+tests {
+  test("a technology repeated in the list is rejected", function() {
+    expect(res.getStatus()).to.equal(400);
+  });
+}
+
+docs {
+  Error case: the same technology (ignoring case and spaces) appears twice in the list, so the request is rejected with 400 and the current list does not change.
+}

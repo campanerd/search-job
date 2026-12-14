@@ -121,4 +121,34 @@ public class Job {
 		return deactivated;
 	}
 
+	/**
+	 * Takes what the detail of the job gave. The description is always set (an empty text
+	 * means "the source has none", so the job is not asked about again). The link
+	 * replaces the current one only when the detail has one; city, state and contract
+	 * type only fill what is still empty, so the list data is never overwritten.
+	 */
+	public void applyDetails(String description, String url, String city, String state, ContractType contractType) {
+		this.description = (description == null) ? "" : description;
+		if (url != null) {
+			this.url = url;
+		}
+		if (this.city == null && this.state == null) {
+			this.city = city;
+			this.state = state;
+		}
+		if (this.contractType == null) {
+			this.contractType = contractType;
+		}
+	}
+
+	/**
+	 * Closes the job (a check found that the source no longer takes applications).
+	 * @return true if the job was active and became inactive
+	 */
+	public boolean close() {
+		boolean wasActive = this.active;
+		this.active = false;
+		return wasActive;
+	}
+
 }

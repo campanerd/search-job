@@ -26,13 +26,15 @@ public class UserController {
 	private final UserQuery query;
 
 	@PostMapping
-	@Operation(summary = "Create user")
+	@Operation(summary = "Create user",
+			description = "The about text (experience and extra knowledge) is optional; a blank text is stored as empty.")
 	@ApiResponse(responseCode = "201", description = "User created")
-	@ApiResponse(responseCode = "400", description = "Blank name or longer than 100 characters")
+	@ApiResponse(responseCode = "400",
+			description = "Blank name or longer than 100 characters, or about longer than 4000 characters")
 	@ApiResponse(responseCode = "409", description = "A user with this name already exists (case-insensitive)")
 	public ResponseEntity<UserResponse> createUser(@RequestBody @Valid UserRequest request) {
 		return ResponseEntity.status(HttpStatus.CREATED)
-			.body(UserResponse.from(this.command.createUser(request.name())));
+			.body(UserResponse.from(this.command.createUser(request.name(), request.about())));
 	}
 
 	@GetMapping
@@ -51,19 +53,23 @@ public class UserController {
 	}
 
 	@PutMapping("/{id}")
-	@Operation(summary = "Update user", description = "Replaces the name of the user.")
+	@Operation(summary = "Update user",
+			description = "Replaces the name of the user. The about text is replaced only when it is sent: "
+					+ "leaving it out keeps the current text and a blank text clears it.")
 	@ApiResponse(responseCode = "200", description = "User updated")
-	@ApiResponse(responseCode = "400", description = "Blank name or longer than 100 characters")
+	@ApiResponse(responseCode = "400",
+			description = "Blank name or longer than 100 characters, or about longer than 4000 characters")
 	@ApiResponse(responseCode = "404", description = "User not found")
 	@ApiResponse(responseCode = "409", description = "Another user already has this name (case-insensitive)")
 	public UserResponse updateUser(@PathVariable Long id, @RequestBody @Valid UserRequest request) {
-		return UserResponse.from(this.command.updateUser(id, request.name()));
+		return UserResponse.from(this.command.updateUser(id, request.name(), request.about()));
 	}
 
 	@DeleteMapping("/{id}")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	@Operation(summary = "Delete user")
-	@ApiResponse(responseCode = "204", description = "User deleted")
+	@ApiResponse(responseCode = "204",
+			description = "User deleted (the skills and the saved AI answer drafts of the user are deleted with it)")
 	@ApiResponse(responseCode = "404", description = "User not found")
 	@ApiResponse(responseCode = "409", description = "The user still has profiles or applications")
 	public void deleteUser(@PathVariable Long id) {

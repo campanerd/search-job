@@ -26,10 +26,13 @@ public class ProfileController {
 	private final ProfileQuery query;
 
 	@PostMapping
-	@Operation(summary = "Create profile", description = "The profile belongs to the user sent in the body.")
+	@Operation(summary = "Create profile",
+			description = "The profile belongs to the user sent in the body. The intent text (what the user is "
+					+ "looking for) is optional; a blank text is stored as empty.")
 	@ApiResponse(responseCode = "201", description = "Profile created")
 	@ApiResponse(responseCode = "400",
-			description = "Missing userId, blank name, invalid value or negative minimum salary")
+			description = "Missing userId, blank name, invalid value, negative minimum salary "
+					+ "or intent longer than 4000 characters")
 	@ApiResponse(responseCode = "404", description = "User not found")
 	@ApiResponse(responseCode = "409", description = "The user already has a profile with this name (case-insensitive)")
 	public ResponseEntity<ProfileResponse> createProfile(@RequestBody @Valid ProfileRequest request) {
@@ -56,11 +59,12 @@ public class ProfileController {
 
 	@PutMapping("/{id}")
 	@Operation(summary = "Update profile",
-			description = "Replaces the name and the filters; the userId must be the owner's.")
+			description = "Replaces the name and the filters; the userId must be the owner's. The intent text is "
+					+ "replaced only when it is sent: leaving it out keeps the current text and a blank text clears it.")
 	@ApiResponse(responseCode = "200", description = "Profile updated")
 	@ApiResponse(responseCode = "400",
 			description = "Missing userId or different from the owner, blank name, "
-					+ "invalid value or negative minimum salary")
+					+ "invalid value, negative minimum salary or intent longer than 4000 characters")
 	@ApiResponse(responseCode = "404", description = "Profile not found")
 	@ApiResponse(responseCode = "409",
 			description = "The user already has another profile with this name (case-insensitive)")

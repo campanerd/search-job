@@ -1,12 +1,15 @@
 package br.com.searchjob.sync.service;
 
 import br.com.searchjob.job.model.Job;
+import br.com.searchjob.job.repository.JobQuery;
 import br.com.searchjob.job.repository.JobRepository;
+import br.com.searchjob.sync.JobDetails;
 import br.com.searchjob.sync.JobFilter;
 import br.com.searchjob.sync.JobSearchResult;
 import br.com.searchjob.sync.JobSource;
 import br.com.searchjob.sync.JobSourceDisabledException;
 import br.com.searchjob.sync.JobSourceException;
+import br.com.searchjob.sync.JobSourceRateLimitedException;
 import br.com.searchjob.sync.SearchKeys;
 import br.com.searchjob.sync.SyncProperties;
 import br.com.searchjob.sync.enums.SyncStatus;
@@ -17,15 +20,19 @@ import br.com.searchjob.sync.repository.SyncRunRepository;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Does the work of one {@link SyncRun} on one source. It runs in the sync thread and is
@@ -33,10 +40,11 @@ import java.util.Optional;
  * Hikari pool has one connection), and each write is a short transaction of its own (see
  * {@link SyncJobWriter}).
  * <p>
- * For each distinct search (source plus filter, by {@link SearchKeys}) it reads the first
- * page, saves only the jobs that do not exist yet, refreshes the ones that do, and
- * records when the search ran. A failure of the source ends the run as FAILED (the
- * counters of what was done stay) and never touches the runs of the other sources.
+ * For each distinct search (source plus filter as the source understands it, see
+ * {@link JobSource#normalize}, by {@link SearchKeys}) it reads the latest jobs, saves
+ * only the jobs that do not exist yet, refreshes the ones that do, and records when the
+ * search ran. A failure of the source ends the run as FAILED (the counters of what was
+ * done stay) and never touches the runs of the other sources.
  */
 @Component
 @RequiredArgsConstructor
@@ -61,6 +69,7 @@ public class SyncWorker {
 		String failure = null;
 		try {
 			execute(source, filters, counters);
+			fetchDetails(source, counters);
 		}
 		catch (JobSourceDisabledException ex) {
 			failure = "Source is disabled: " + ex.getMessage();
@@ -76,10 +85,12 @@ public class SyncWorker {
 	}
 
 	private void execute(JobSource source, List<JobFilter> filters, Counters counters) {
-		// Profiles with the same filter share one search
+		// Profiles whose filters give the same request to this source share one search:
+		// the filter is first reduced to what the source understands
 		Map<String, JobFilter> distinct = new LinkedHashMap<>();
 		for (JobFilter filter : filters) {
-			distinct.putIfAbsent(SearchKeys.of(source.source(), filter), filter);
+			JobFilter effective = source.normalize(filter);
+			distinct.putIfAbsent(SearchKeys.of(source.source(), effective), effective);
 		}
 		int limit = this.properties.maxSearchesPerRun();
 		counters.skippedSearches = Math.max(0, distinct.size() - limit);
@@ -91,19 +102,82 @@ public class SyncWorker {
 			// No transaction is open here: the call to the source can be slow
 			JobSearchResult result = source.fetchLatest(entry.getValue());
 			counters.searches++;
-			process(source, result, counters);
+			process(result, counters);
 			recordSearch(entry.getKey());
 		}
 	}
 
-	private void process(JobSource source, JobSearchResult result, Counters counters) {
+	/**
+	 * Fetches the detail and technologies of active jobs of the source that have no
+	 * description yet, newest first, up to {@code sync.max-details-per-run}. Calls go one
+	 * at a time (the source keeps its own interval). A detail that fails is counted and
+	 * the loop goes on; a rate limit that did not go away stops it (more calls only make
+	 * the limit last longer). No transaction is open during the calls.
+	 */
+	private void fetchDetails(JobSource source, Counters counters) {
+		if (!source.supportsDetails()) {
+			return;
+		}
+		int limit = this.properties.maxDetailsPerRun();
+		// One more than the limit, only to know whether some job stays for the next run
+		List<Job> pending = this.jobRepository.findBySourceAndActiveTrueAndDescriptionIsNull(source.source(),
+				PageRequest.of(0, limit + 1, JobQuery.PUBLISHED_NEWEST_FIRST));
+		counters.detailsLimitReached = pending.size() > limit;
+		for (Job job : pending.subList(0, Math.min(limit, pending.size()))) {
+			try {
+				Optional<JobDetails> details = source.fetchDetails(job);
+				if (details.isPresent() && this.writer.applyDetails(job.getId(), details.get())) {
+					counters.detailsFetched++;
+				}
+			}
+			catch (JobSourceDisabledException ex) {
+				throw ex;
+			}
+			catch (JobSourceRateLimitedException ex) {
+				counters.detailsFailed++;
+				counters.detailsRateLimited = true;
+				log.warn("Details stopped: {}", ex.getMessage());
+				return;
+			}
+			catch (RuntimeException ex) {
+				counters.detailsFailed++;
+				log.warn("Could not fetch the detail of job {}: {}", job.getId(), ex.toString());
+			}
+		}
+	}
+
+	/**
+	 * Saves the new jobs and refreshes the known ones. A job that already went through an
+	 * earlier search of the same run (two profiles with different terms often find the
+	 * same job) is not written again and is not counted again: {@code added},
+	 * {@code updated} and {@code deactivated} count each job once per run. {@code read}
+	 * counts what the searches returned, so such a job counts there once per search.
+	 * <p>
+	 * To know that, the run keeps the {@code externalId} of every job it handled (a map
+	 * of a few thousand short strings at most, {@code sync.max-searches-per-run} times
+	 * the pages of a search; it is dropped when the run ends), so it costs no extra
+	 * query.
+	 * <p>
+	 * Overflow: the source says the read was cut short
+	 * ({@link JobSearchResult#truncated}) and every job of it was new (one that was new
+	 * earlier in this run counts as new), so older jobs may have stayed behind.
+	 */
+	private void process(JobSearchResult result, Counters counters) {
 		LocalDateTime now = LocalDateTime.now(this.clock);
 		int fresh = 0;
 		for (Job job : result.jobs()) {
+			Boolean addedInThisRun = counters.handled.get(job.getExternalId());
+			if (addedInThisRun != null) {
+				if (addedInThisRun) {
+					fresh++;
+				}
+				continue;
+			}
 			List<String> technologies = result.technologies().get(job.getExternalId());
 			Optional<Job> existing = this.jobRepository.findBySourceAndExternalId(job.getSource(), job.getExternalId());
 			if (existing.isPresent()) {
 				boolean deactivated = this.writer.markSeen(existing.get().getId(), now, job.isActive(), technologies);
+				counters.handled.put(job.getExternalId(), false);
 				counters.updated++;
 				if (deactivated) {
 					counters.deactivated++;
@@ -111,13 +185,14 @@ public class SyncWorker {
 			}
 			else {
 				this.writer.saveNew(job, technologies);
+				counters.handled.put(job.getExternalId(), true);
 				counters.added++;
 				fresh++;
 			}
 		}
 		counters.read += result.jobs().size();
-		// Every job new in a full page: older jobs may have stayed behind
-		if (!result.jobs().isEmpty() && fresh == result.jobs().size() && result.jobs().size() >= source.pageSize()) {
+		counters.warnings.addAll(result.warnings());
+		if (result.truncated() && !result.jobs().isEmpty() && fresh == result.jobs().size()) {
 			counters.overflowSearches++;
 		}
 	}
@@ -161,10 +236,24 @@ public class SyncWorker {
 			parts.add("Search limit reached (" + this.properties.maxSearchesPerRun() + "), " + counters.skippedSearches
 					+ " search(es) skipped");
 		}
+		if (counters.detailsAttempted()) {
+			parts.add("Details fetched: " + counters.detailsFetched);
+		}
+		if (counters.detailsFailed > 0) {
+			parts.add("Details failed: " + counters.detailsFailed);
+		}
+		if (counters.detailsRateLimited) {
+			parts.add("Details stopped: the source is rate limiting");
+		}
+		if (counters.detailsLimitReached) {
+			parts.add("Details limit reached (" + this.properties.maxDetailsPerRun()
+					+ "), the rest waits for the next run");
+		}
 		if (counters.overflowSearches > 0) {
 			parts.add("Overflow in " + counters.overflowSearches
-					+ " search(es): every job of a full page was new, so older jobs may have been left behind");
+					+ " search(es): every job read was new and the source has more, so older jobs may have been left behind");
 		}
+		parts.addAll(counters.warnings);
 		return String.join(". ", parts) + ".";
 	}
 
@@ -178,6 +267,15 @@ public class SyncWorker {
 
 		int overflowSearches;
 
+		/**
+		 * The jobs handled in this run, by externalId: true if the job was new. See
+		 * {@code process}.
+		 */
+		final Map<String, Boolean> handled = new HashMap<>();
+
+		/** Warnings the sources gave, each once. */
+		final Set<String> warnings = new LinkedHashSet<>();
+
 		int read;
 
 		int added;
@@ -185,6 +283,18 @@ public class SyncWorker {
 		int updated;
 
 		int deactivated;
+
+		int detailsFetched;
+
+		int detailsFailed;
+
+		boolean detailsRateLimited;
+
+		boolean detailsLimitReached;
+
+		boolean detailsAttempted() {
+			return this.detailsFetched > 0 || this.detailsFailed > 0 || this.detailsLimitReached;
+		}
 
 	}
 

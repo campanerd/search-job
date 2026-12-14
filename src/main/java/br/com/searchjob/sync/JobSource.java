@@ -24,10 +24,29 @@ public interface JobSource {
 	}
 
 	/**
-	 * How many jobs a full page of the source holds. The sync uses it to detect overflow:
-	 * a full page in which every job is new may have left older jobs behind.
+	 * Why {@link #enabled()} is false, in one sentence that says what to turn on; it goes
+	 * in the 409 of a sync asked for this source.
+	 */
+	default String disabledHint() {
+		return "turn it on in the configuration to sync it";
+	}
+
+	/**
+	 * How many jobs a full page of the source holds. It is only information: the overflow
+	 * check does not use it (the source says it in {@link JobSearchResult#truncated()}).
 	 */
 	int pageSize();
+
+	/**
+	 * The filter as this source understands it: what the source ignores is cleared, and
+	 * what it reads in more than one way is written in one way only. The sync builds the
+	 * key of the search from it, so filters that give the same request share one search
+	 * (one download) instead of repeating it, and then sends this same filter to
+	 * {@link #fetchLatest}. It must be idempotent. The default keeps the filter as it is.
+	 */
+	default JobFilter normalize(JobFilter filter) {
+		return filter;
+	}
 
 	/**
 	 * Reads the most recent jobs that match the filter. Only reads, never saves.

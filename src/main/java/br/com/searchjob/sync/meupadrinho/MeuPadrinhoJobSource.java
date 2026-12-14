@@ -33,6 +33,7 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.regex.Pattern;
@@ -425,7 +426,9 @@ public class MeuPadrinhoJobSource implements JobSource {
 		}
 		// Without itens_totais the total is the number of items read, before discarding
 		int total = (envelope.totalItems() != null) ? envelope.totalItems() : envelope.jobs().size();
-		return new JobSearchResult(jobs, total);
+		// Only the first page is read, so a full page means there may be more behind it
+		boolean truncated = envelope.jobs().size() >= PAGE_SIZE;
+		return new JobSearchResult(jobs, total, Map.of(), truncated, List.of());
 	}
 
 	private static boolean isBlank(String value) {

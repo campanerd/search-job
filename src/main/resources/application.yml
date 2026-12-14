@@ -67,3 +67,4 @@ ai.max-requests-per-day: 200
 ai.timeout: 60s
 ai.max-input-chars: 12000
 ai.max-output-tokens: 4000
+ai.max-answers-per-job: 20

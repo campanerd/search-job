@@ -68,7 +68,8 @@ public class UserController {
 	@DeleteMapping("/{id}")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	@Operation(summary = "Delete user")
-	@ApiResponse(responseCode = "204", description = "User deleted (the skills of the user are deleted with it)")
+	@ApiResponse(responseCode = "204",
+			description = "User deleted (the skills and the saved AI answer drafts of the user are deleted with it)")
 	@ApiResponse(responseCode = "404", description = "User not found")
 	@ApiResponse(responseCode = "409", description = "The user still has profiles or applications")
 	public void deleteUser(@PathVariable Long id) {

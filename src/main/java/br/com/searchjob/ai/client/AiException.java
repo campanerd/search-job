@@ -60,6 +60,16 @@ public class AiException extends RuntimeException {
 		return new AiException(HttpStatus.UNPROCESSABLE_ENTITY, message);
 	}
 
+	/** 400: the input is not acceptable. */
+	public static AiException badRequest(String message) {
+		return new AiException(HttpStatus.BAD_REQUEST, message);
+	}
+
+	/** 409: the request conflicts with what is stored. */
+	public static AiException conflict(String message) {
+		return new AiException(HttpStatus.CONFLICT, message);
+	}
+
 	/** 404: something the request points to does not exist. */
 	public static AiException notFound(String message) {
 		return new AiException(HttpStatus.NOT_FOUND, message);

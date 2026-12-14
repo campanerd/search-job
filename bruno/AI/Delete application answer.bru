@@ -1,0 +1,36 @@
+meta {
+  name: Delete application answer
+  type: http
+  seq: 13
+  tags: [
+    AI
+  ]
+}
+
+delete {
+  url: {{baseUrl}}/users/:userId/jobs/:jobId/answers/:answerId
+  body: none
+  auth: inherit
+}
+
+params:path {
+  userId: 1
+  jobId: 1
+  answerId: 999999
+}
+
+assert {
+  res.status: in [204, 404]
+}
+
+tests {
+  // The draft id 999999 does not exist: 404 (or 204 if it somehow does; 404 as well when the user or job is missing)
+  test("deletes the draft (204) or answers 404", function() {
+    expect([204, 404]).to.include(res.getStatus());
+  });
+}
+
+docs {
+  Deletes one draft of the history. A draft of another user or another job is not found (404).
+  Errors: 404 user, job or draft (of that user and job) not found.
+}

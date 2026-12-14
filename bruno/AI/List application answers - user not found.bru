@@ -1,0 +1,33 @@
+meta {
+  name: List application answers - user not found
+  type: http
+  seq: 12
+  tags: [
+    AI
+  ]
+}
+
+get {
+  url: {{baseUrl}}/users/:userId/jobs/:jobId/answers
+  body: none
+  auth: inherit
+}
+
+params:path {
+  userId: 999999
+  jobId: 1
+}
+
+assert {
+  res.status: eq 404
+}
+
+tests {
+  test("an unknown user gives 404", function() {
+    expect(res.getStatus()).to.equal(404);
+  });
+}
+
+docs {
+  Error case: the user does not exist, so the request is rejected with 404.
+}

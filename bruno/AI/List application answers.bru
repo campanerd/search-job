@@ -1,0 +1,50 @@
+meta {
+  name: List application answers
+  type: http
+  seq: 11
+  tags: [
+    AI
+  ]
+}
+
+get {
+  url: {{baseUrl}}/users/:userId/jobs/:jobId/answers
+  body: none
+  auth: inherit
+}
+
+params:path {
+  userId: 1
+  jobId: 1
+}
+
+assert {
+  res.status: in [200, 404]
+}
+
+tests {
+  // 404 when the user or the job does not exist
+  test("returns the history (200) or 404", function() {
+    expect([200, 404]).to.include(res.getStatus());
+  });
+
+  test("when found, the drafts are newest first and each has its undeclared claims", function() {
+    if (res.getStatus() !== 200) {
+      return;
+    }
+    const body = res.getBody();
+    expect(body).to.be.an("array");
+    body.forEach(function(item) {
+      expect(item.undeclaredClaims).to.be.an("array");
+      expect(item.userId).to.equal(1);
+      expect(item.jobId).to.equal(1);
+    });
+    const dates = body.map(function(item) { return item.createdAt; });
+    expect(dates).to.eql(dates.slice().sort().reverse());
+  });
+}
+
+docs {
+  History of the drafts of the user for the job, newest first. Does not call the model, so it works with the AI off.
+  Errors: 404 user or job not found.
+}

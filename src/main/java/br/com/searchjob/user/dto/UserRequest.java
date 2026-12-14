@@ -5,7 +5,10 @@ import jakarta.validation.constraints.Size;
 public record UserRequest(
 
 	@NotBlank @Size(max = 100)
-	String name
+	String name,
+
+	@Size(max = 4000)
+	String about
 
 ) {
 }

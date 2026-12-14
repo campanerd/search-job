@@ -58,6 +58,19 @@ class OpenApiTests {
 	}
 
 	@Test
+	void documentsTheUserSkillApis() throws Exception {
+		this.mockMvc.perform(get("/v3/api-docs"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.paths['/users/{userId}/skills'].get.tags[0]").value("Users"))
+			.andExpect(jsonPath("$.paths['/users/{userId}/skills'].get.summary").value("Get user skills"))
+			.andExpect(jsonPath("$.paths['/users/{userId}/skills'].get.responses['404']").exists())
+			.andExpect(jsonPath("$.paths['/users/{userId}/skills'].put.tags[0]").value("Users"))
+			.andExpect(jsonPath("$.paths['/users/{userId}/skills'].put.summary").value("Replace user skills"))
+			.andExpect(jsonPath("$.paths['/users/{userId}/skills'].put.responses['400']").exists())
+			.andExpect(jsonPath("$.paths['/users/{userId}/skills'].put.responses['404']").exists());
+	}
+
+	@Test
 	void documentsTheSyncApis() throws Exception {
 		this.mockMvc.perform(get("/v3/api-docs"))
 			.andExpect(status().isOk())

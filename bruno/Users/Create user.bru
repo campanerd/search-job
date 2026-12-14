@@ -15,8 +15,27 @@ post {
 
 body:json {
   {
-    "name": ""
+    "name": "Ana Souza {{$timestamp}}",
+    "about": "Fiz um estagio com Java e Spring e estudo Docker nos fins de semana."
   }
+}
+
+assert {
+  res.status: eq 201
+}
+
+tests {
+  test("returns the new user with the about text", function() {
+    const body = res.getBody();
+    expect(body.id).to.be.a("number");
+    expect(body.about).to.equal("Fiz um estagio com Java e Spring e estudo Docker nos fins de semana.");
+  });
+}
+
+docs {
+  Creates a user. The name is required (up to 100 characters, unique ignoring case).
+  The about text (experience and extra knowledge, free text) is optional: up to 4000 characters, trimmed, and a blank text is stored as null.
+  Errors: 400 for blank name, name longer than 100 characters or about longer than 4000 characters; 409 if the name already exists.
 }
 
 example {
@@ -29,7 +48,8 @@ example {
     mode: json
     body:json: {
       {
-        "name": ""
+        "name": "",
+        "about": ""
       }
     }
   }
@@ -50,6 +70,7 @@ example {
         {
           "id": 0,
           "name": "",
+          "about": "",
           "createdAt": "",
           "updatedAt": ""
         }
@@ -68,7 +89,8 @@ example {
     mode: json
     body:json: {
       {
-        "name": ""
+        "name": "",
+        "about": ""
       }
     }
   }
@@ -89,6 +111,7 @@ example {
         {
           "id": 0,
           "name": "",
+          "about": "",
           "createdAt": "",
           "updatedAt": ""
         }
@@ -107,7 +130,8 @@ example {
     mode: json
     body:json: {
       {
-        "name": ""
+        "name": "",
+        "about": ""
       }
     }
   }
@@ -128,6 +152,7 @@ example {
         {
           "id": 0,
           "name": "",
+          "about": "",
           "createdAt": "",
           "updatedAt": ""
         }

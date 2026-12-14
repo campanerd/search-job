@@ -1,0 +1,40 @@
+meta {
+  name: Get user skills
+  type: http
+  seq: 6
+  tags: [
+    Users
+  ]
+}
+
+get {
+  url: {{baseUrl}}/users/:userId/skills
+  body: none
+  auth: inherit
+}
+
+params:path {
+  userId: 1
+}
+
+assert {
+  res.status: eq 200
+}
+
+tests {
+  test("returns a list of skills with technology id, name and level", function() {
+    const body = res.getBody();
+    expect(body).to.be.an("array");
+    body.forEach(function(skill) {
+      expect(skill).to.have.property("technologyId");
+      expect(skill).to.have.property("name");
+      expect(["STUDYING", "BASIC", "INTERMEDIATE", "ADVANCED"]).to.include(skill.level);
+    });
+  });
+}
+
+docs {
+  Technologies the user says to know, with the level (STUDYING, BASIC, INTERMEDIATE or ADVANCED), ordered by technology name (case-insensitive).
+  An empty list means the user declared no skills yet.
+  Errors: 404 if the user does not exist.
+}

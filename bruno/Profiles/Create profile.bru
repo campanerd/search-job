@@ -15,20 +15,35 @@ post {
 
 body:json {
   {
-    "userId": 0,
-    "name": "",
-    "level": "INTERN",
-    "area": "QA",
+    "userId": 1,
+    "name": "Java Backend Junior",
+    "level": "JUNIOR",
+    "area": "BACKEND",
     "workMode": "REMOTE",
     "contractType": "CLT",
-    "city": "",
-    "state": "",
-    "minSalary": 0
+    "city": "Sao Paulo",
+    "state": "SP",
+    "minSalary": 3000,
+    "intent": "Procuro a primeira vaga como desenvolvedor Java, de preferencia remota."
   }
 }
 
+assert {
+  res.status: eq 201
+}
+
+tests {
+  test("returns the new profile with the intent", function() {
+    const body = res.getBody();
+    expect(body.id).to.be.a("number");
+    expect(body.intent).to.equal("Procuro a primeira vaga como desenvolvedor Java, de preferencia remota.");
+  });
+}
+
 docs {
-  The profile belongs to the user sent in the body.
+  The profile belongs to the user sent in the body (userId). The intent text (what the user is looking for, free text) is optional:
+  up to 4000 characters, trimmed, and a blank text is stored as null.
+  Errors: 400 for missing userId, blank name, invalid value, negative minimum salary or intent longer than 4000 characters; 404 if the user does not exist; 409 if the user already has a profile with this name.
 }
 
 example {
@@ -49,7 +64,8 @@ example {
         "contractType": "CLT",
         "city": "",
         "state": "",
-        "minSalary": 0
+        "minSalary": 0,
+        "intent": ""
       }
     }
   }
@@ -78,6 +94,7 @@ example {
           "city": "",
           "state": "",
           "minSalary": 0,
+          "intent": "",
           "createdAt": "",
           "updatedAt": ""
         }
@@ -104,7 +121,8 @@ example {
         "contractType": "CLT",
         "city": "",
         "state": "",
-        "minSalary": 0
+        "minSalary": 0,
+        "intent": ""
       }
     }
   }
@@ -133,6 +151,7 @@ example {
           "city": "",
           "state": "",
           "minSalary": 0,
+          "intent": "",
           "createdAt": "",
           "updatedAt": ""
         }
@@ -159,7 +178,8 @@ example {
         "contractType": "CLT",
         "city": "",
         "state": "",
-        "minSalary": 0
+        "minSalary": 0,
+        "intent": ""
       }
     }
   }
@@ -188,6 +208,7 @@ example {
           "city": "",
           "state": "",
           "minSalary": 0,
+          "intent": "",
           "createdAt": "",
           "updatedAt": ""
         }
@@ -214,7 +235,8 @@ example {
         "contractType": "CLT",
         "city": "",
         "state": "",
-        "minSalary": 0
+        "minSalary": 0,
+        "intent": ""
       }
     }
   }
@@ -243,6 +265,7 @@ example {
           "city": "",
           "state": "",
           "minSalary": 0,
+          "intent": "",
           "createdAt": "",
           "updatedAt": ""
         }

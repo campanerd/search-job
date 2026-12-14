@@ -21,6 +21,7 @@ public record ProfileResponse(
 		String city,
 		String state,
 		Integer minSalary,
+		String intent,
 		LocalDateTime createdAt,
 		LocalDateTime updatedAt
 
@@ -29,7 +30,8 @@ public record ProfileResponse(
 	public static ProfileResponse from(Profile profile) {
 		return new ProfileResponse(profile.getId(), profile.getUserId(), profile.getName(), profile.getLevel(),
 				profile.getArea(), profile.getWorkMode(), profile.getContractType(), profile.getCity(),
-				profile.getState(), profile.getMinSalary(), profile.getCreatedAt(), profile.getUpdatedAt());
+				profile.getState(), profile.getMinSalary(), profile.getIntent(), profile.getCreatedAt(),
+				profile.getUpdatedAt());
 	}
 
 }

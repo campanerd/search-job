@@ -54,6 +54,9 @@ public class Profile {
 
 	private Integer minSalary;
 
+	@Column(columnDefinition = "TEXT")
+	private String intent;
+
 	@CreationTimestamp
 	private LocalDateTime createdAt;
 
@@ -64,6 +67,10 @@ public class Profile {
 			String city, String state, Integer minSalary) {
 		this.userId = userId;
 		update(name, level, area, workMode, contractType, city, state, minSalary);
+	}
+
+	public void changeIntent(String intent) {
+		this.intent = intent;
 	}
 
 	public void update(String name, Level level, Area area, WorkMode workMode, ContractType contractType, String city,

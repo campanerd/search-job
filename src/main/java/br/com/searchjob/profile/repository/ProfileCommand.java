@@ -28,9 +28,10 @@ public class ProfileCommand {
 		if (this.repository.existsByUserIdAndNameIgnoreCase(request.userId(), name)) {
 			throw nameAlreadyExists(name);
 		}
-		return this.repository.save(new Profile(request.userId(), name, request.level(), request.area(),
-				request.workMode(), request.contractType(), trimToNull(request.city()), trimToNull(request.state()),
-				request.minSalary()));
+		Profile profile = new Profile(request.userId(), name, request.level(), request.area(), request.workMode(),
+				request.contractType(), trimToNull(request.city()), trimToNull(request.state()), request.minSalary());
+		profile.changeIntent(trimToNull(request.intent()));
+		return this.repository.save(profile);
 	}
 
 	@Transactional
@@ -45,6 +46,10 @@ public class ProfileCommand {
 		}
 		profile.update(name, request.level(), request.area(), request.workMode(), request.contractType(),
 				trimToNull(request.city()), trimToNull(request.state()), request.minSalary());
+		// intent ausente (null) mantém o texto atual; texto vazio apaga
+		if (request.intent() != null) {
+			profile.changeIntent(trimToNull(request.intent()));
+		}
 		return profile;
 	}
 

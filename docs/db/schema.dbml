@@ -18,6 +18,13 @@ Enum requirement {
   AVOID
 }
 
+Enum skill_level {
+  STUDYING
+  BASIC
+  INTERMEDIATE
+  ADVANCED
+}
+
 Enum job_source {
   MEU_PADRINHO
 }
@@ -61,6 +68,7 @@ Enum contract_type {
 Table app_user {
   id integer [pk, increment]
   name text [not null, note: 'unique, ignoring case (COLLATE NOCASE)']
+  about text [note: 'optional; free text with extra knowledge and experience, up to 4000 characters']
   created_at timestamp [not null]
   updated_at timestamp [not null]
 
@@ -80,6 +88,7 @@ Table profile {
   city text [note: 'optional']
   state text [note: 'optional']
   min_salary integer [note: 'optional']
+  intent text [note: 'optional; free text with what the user is looking for, up to 4000 characters']
   created_at timestamp [not null]
   updated_at timestamp [not null]
 
@@ -144,6 +153,19 @@ Table profile_technology {
 
   indexes {
     (profile_id, technology_id) [pk]
+    technology_id
+  }
+}
+
+Table user_skill {
+  id integer [pk, increment]
+  user_id integer [not null, ref: > app_user.id]
+  technology_id integer [not null, ref: > technology.id]
+  level skill_level [not null, note: 'level the user says to have in the technology']
+  created_at timestamp [not null]
+
+  indexes {
+    (user_id, technology_id) [unique]
     technology_id
   }
 }

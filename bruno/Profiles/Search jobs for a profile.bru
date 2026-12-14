@@ -1,5 +1,5 @@
 meta {
-  name: Search jobs for profile
+  name: Search jobs for a profile
   type: http
   seq: 8
   tags: [
@@ -8,7 +8,7 @@ meta {
 }
 
 get {
-  url: {{baseUrl}}/profiles/:profileId/jobs?page=0&size=5
+  url: {{baseUrl}}/profiles/:profileId/jobs
   body: none
   auth: inherit
 }

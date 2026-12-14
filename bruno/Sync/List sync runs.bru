@@ -1,0 +1,60 @@
+meta {
+  name: List sync runs
+  type: http
+  seq: 4
+  tags: [
+    Sync
+  ]
+}
+
+get {
+  url: {{baseUrl}}/sync/runs
+  body: none
+  auth: inherit
+}
+
+params:query {
+  page: 0
+  size: 5
+}
+
+assert {
+  res.status: eq 200
+}
+
+tests {
+  test("returns a page (it may be empty)", function() {
+    const body = res.getBody();
+    expect(body.items).to.be.an("array");
+    expect(body.page).to.be.at.least(0);
+    expect(body.size).to.be.within(1, 100);
+    expect(body.items.length).to.be.at.most(body.size);
+    expect(body.totalItems).to.be.at.least(0);
+  });
+
+  test("runs are ordered newest first", function() {
+    const dates = res.getBody().items.map(function(run) { return run.startedAt; });
+    const sorted = dates.slice().sort().reverse();
+    expect(dates).to.eql(sorted);
+  });
+
+  test("each run has the counters, the overflow flag and a status", function() {
+    res.getBody().items.forEach(function(run) {
+      expect(["RUNNING", "SUCCEEDED", "FAILED"]).to.include(run.status);
+      expect(run.readCount).to.be.at.least(0);
+      expect(run.newCount).to.be.at.least(0);
+      expect(run.updatedCount).to.be.at.least(0);
+      expect(run.deactivatedCount).to.be.at.least(0);
+      expect(run.overflow).to.be.a("boolean");
+    });
+  });
+}
+
+docs {
+  Paginated list of the sync runs, newest first: { items, page, size, totalItems, totalPages }. page starts at 0 (default 0);
+  size defaults to 20, from 1 to 100.
+  Each run: id, source, status (RUNNING, SUCCEEDED, FAILED), startedAt, finishedAt, readCount (jobs seen), newCount (saved),
+  updatedCount (already stored, seen again), deactivatedCount (became inactive), overflow, message.
+  overflow = true means every job of a full page was new, so older jobs may have been left behind (see message).
+  Errors: 400 for a negative page or a size outside 1 to 100.
+}

@@ -10,7 +10,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.time.Clock;
 
 @Configuration
-@EnableConfigurationProperties(MeuPadrinhoProperties.class)
+@EnableConfigurationProperties({ SyncProperties.class, MeuPadrinhoProperties.class })
 public class SyncConfiguration {
 
 	@Bean

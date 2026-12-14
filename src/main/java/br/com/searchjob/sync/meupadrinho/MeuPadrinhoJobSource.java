@@ -9,6 +9,7 @@ import br.com.searchjob.profile.enums.WorkMode;
 import br.com.searchjob.sync.JobFilter;
 import br.com.searchjob.sync.JobSearchResult;
 import br.com.searchjob.sync.JobSource;
+import br.com.searchjob.sync.JobSourceDisabledException;
 import br.com.searchjob.sync.JobSourceException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -40,6 +41,9 @@ import java.util.function.Function;
 public class MeuPadrinhoJobSource implements JobSource {
 
 	private static final Logger log = LoggerFactory.getLogger(MeuPadrinhoJobSource.class);
+
+	/** The list has 10 jobs per page and the size cannot be changed. */
+	static final int PAGE_SIZE = 10;
 
 	private static final String USER_AGENT = "search-job/0.1 (study project)";
 
@@ -84,9 +88,19 @@ public class MeuPadrinhoJobSource implements JobSource {
 	}
 
 	@Override
+	public boolean enabled() {
+		return this.properties.enabled();
+	}
+
+	@Override
+	public int pageSize() {
+		return PAGE_SIZE;
+	}
+
+	@Override
 	public JobSearchResult fetchLatest(JobFilter filter) {
 		if (!this.properties.enabled()) {
-			throw new JobSourceException("Meu Padrinho source is disabled");
+			throw new JobSourceDisabledException("Meu Padrinho source is disabled");
 		}
 		URI uri = buildUri(filter);
 		int retries = 0;

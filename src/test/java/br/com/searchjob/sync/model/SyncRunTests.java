@@ -104,4 +104,35 @@ class SyncRunTests {
 		assertThat(run.getFinishedAt()).isNull();
 	}
 
+	@Test
+	void failWithCountersRecordsWhatWasDoneBeforeTheFailure() {
+		SyncRun run = new SyncRun(Source.MEU_PADRINHO, START);
+
+		run.fail(END, 20, 7, 12, 1, true, "Source failed: boom");
+
+		assertThat(run.getStatus()).isEqualTo(SyncStatus.FAILED);
+		assertThat(run.getFinishedAt()).isEqualTo(END);
+		assertThat(run.getReadCount()).isEqualTo(20);
+		assertThat(run.getNewCount()).isEqualTo(7);
+		assertThat(run.getUpdatedCount()).isEqualTo(12);
+		assertThat(run.getDeactivatedCount()).isEqualTo(1);
+		assertThat(run.isOverflow()).isTrue();
+		assertThat(run.getMessage()).isEqualTo("Source failed: boom");
+	}
+
+	@Test
+	void failWithCountersRejectsNegativeCountersAndAFinishedRun() {
+		SyncRun running = new SyncRun(Source.MEU_PADRINHO, START);
+		assertThatThrownBy(() -> running.fail(END, -1, 0, 0, 0, false, "x"))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThat(running.getStatus()).isEqualTo(SyncStatus.RUNNING);
+
+		SyncRun finished = new SyncRun(Source.MEU_PADRINHO, START);
+		finished.succeed(END, 1, 1, 0, 0, false, null);
+		assertThatThrownBy(() -> finished.fail(END, 0, 0, 0, 0, false, "late"))
+			.isInstanceOf(IllegalStateException.class);
+		assertThat(finished.getStatus()).isEqualTo(SyncStatus.SUCCEEDED);
+		assertThat(finished.getReadCount()).isEqualTo(1);
+	}
+
 }

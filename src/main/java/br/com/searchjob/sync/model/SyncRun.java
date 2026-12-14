@@ -100,6 +100,25 @@ public class SyncRun {
 		this.message = message;
 	}
 
+	/**
+	 * Finishes the run with failure and records what was done before it failed.
+	 * @throws IllegalStateException if the run is not {@code RUNNING}
+	 * @throws IllegalArgumentException if a counter is negative
+	 */
+	public void fail(LocalDateTime now, int read, int added, int updated, int deactivated, boolean overflow,
+			String message) {
+		requireRunning();
+		if (read < 0 || added < 0 || updated < 0 || deactivated < 0) {
+			throw new IllegalArgumentException("Counters cannot be negative");
+		}
+		fail(now, message);
+		this.readCount = read;
+		this.newCount = added;
+		this.updatedCount = updated;
+		this.deactivatedCount = deactivated;
+		this.overflow = overflow;
+	}
+
 	private void requireRunning() {
 		if (this.status != SyncStatus.RUNNING) {
 			throw new IllegalStateException("Sync run already finished with status " + this.status);

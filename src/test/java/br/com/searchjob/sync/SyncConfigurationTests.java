@@ -40,8 +40,10 @@ class SyncConfigurationTests {
 
 	@Test
 	void meuPadrinhoSourceIsDisabledByDefaultAndFailsWithoutCallingTheApi() {
-		assertThatThrownBy(() -> this.jobSource.fetchLatest(JobFilter.empty())).isInstanceOf(JobSourceException.class)
+		assertThatThrownBy(() -> this.jobSource.fetchLatest(JobFilter.empty()))
+			.isInstanceOf(JobSourceDisabledException.class)
 			.hasMessage("Meu Padrinho source is disabled");
+		assertThat(this.jobSource.enabled()).isFalse();
 	}
 
 }

@@ -1,0 +1,37 @@
+meta {
+  name: Start sync - invalid source
+  type: http
+  seq: 3
+  tags: [
+    Sync
+  ]
+}
+
+post {
+  url: {{baseUrl}}/sync
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "source": "NOPE",
+    "profileIds": [
+      0
+    ]
+  }
+}
+
+assert {
+  res.status: eq 400
+}
+
+tests {
+  test("a source name that does not exist is a 400", function() {
+    expect(res.getStatus()).to.equal(400);
+  });
+}
+
+docs {
+  Sends a source name that is not in the list (MEU_PADRINHO...). The API answers 400 and starts nothing.
+}

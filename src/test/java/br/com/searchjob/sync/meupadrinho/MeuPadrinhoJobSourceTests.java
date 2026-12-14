@@ -8,6 +8,7 @@ import br.com.searchjob.profile.enums.Level;
 import br.com.searchjob.profile.enums.WorkMode;
 import br.com.searchjob.sync.JobFilter;
 import br.com.searchjob.sync.JobSearchResult;
+import br.com.searchjob.sync.JobSourceDisabledException;
 import br.com.searchjob.sync.JobSourceException;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -403,10 +404,17 @@ class MeuPadrinhoJobSourceTests {
 		MeuPadrinhoJobSource source = source(
 				properties(baseUrl(), false, Duration.ZERO, 3, Duration.ofSeconds(30), Duration.ofMinutes(2)));
 
-		assertThatThrownBy(() -> source.fetchLatest(JobFilter.empty())).isInstanceOf(JobSourceException.class)
+		assertThatThrownBy(() -> source.fetchLatest(JobFilter.empty())).isInstanceOf(JobSourceDisabledException.class)
 			.hasMessage("Meu Padrinho source is disabled");
 
+		assertThat(source.enabled()).isFalse();
 		assertThat(this.received).isEmpty();
+	}
+
+	@Test
+	void pageHasTenJobsAndEnabledFollowsTheProperties() {
+		assertThat(source().pageSize()).isEqualTo(10);
+		assertThat(source().enabled()).isTrue();
 	}
 
 	@Test

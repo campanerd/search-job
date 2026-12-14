@@ -1,0 +1,75 @@
+package br.com.searchjob.sync.web;
+
+import br.com.searchjob.common.PageResponse;
+import br.com.searchjob.sync.dto.SyncRequest;
+import br.com.searchjob.sync.dto.SyncRunResponse;
+import br.com.searchjob.sync.dto.SyncStartResponse;
+import br.com.searchjob.sync.repository.SyncRunQuery;
+import br.com.searchjob.sync.service.SyncService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/sync")
+@RequiredArgsConstructor
+@Tag(name = "Sync", description = "Fetch the newest jobs from the sources and store the new ones")
+public class SyncController {
+
+	private final SyncService service;
+
+	private final SyncRunQuery query;
+
+	@PostMapping
+	@ResponseStatus(HttpStatus.ACCEPTED)
+	@Operation(summary = "Start sync",
+			description = "Starts a sync in the background and answers right away (202) with one run per source "
+					+ "(status RUNNING); follow it with Get sync run by id. For each profile it asks the source "
+					+ "for the newest jobs, one search per REQUIRED technology (the term) or one with no term, "
+					+ "and stores only the jobs that do not exist yet. The body is optional: source limits the "
+					+ "sync to one source, profileIds to some profiles (default: all enabled sources and all "
+					+ "profiles). Disabled sources are skipped and listed in disabledSources. A sync that was "
+					+ "RUNNING for more than 30 minutes is considered abandoned.")
+	@ApiResponse(responseCode = "202", description = "Sync started; runs hold the ids to follow")
+	@ApiResponse(responseCode = "400", description = "Invalid source or profile ids")
+	@ApiResponse(responseCode = "404", description = "Some of the profiles does not exist")
+	@ApiResponse(responseCode = "409",
+			description = "A sync is already running, the source asked for is disabled, or no source is enabled")
+	public SyncStartResponse startSync(@RequestBody(required = false) @Valid SyncRequest request) {
+		return this.service.start(request);
+	}
+
+	@GetMapping("/runs")
+	@Operation(summary = "List sync runs",
+			description = "Paginated list of the runs, newest first. A run is RUNNING, SUCCEEDED or FAILED; "
+					+ "overflow is true when every job of a full page was new, so older jobs may have been "
+					+ "left behind (see message).")
+	@ApiResponse(responseCode = "200", description = "Page of runs (items is empty if there are none)")
+	@ApiResponse(responseCode = "400", description = "Negative page, or size outside 1 to 100")
+	public PageResponse<SyncRunResponse> listRuns(@RequestParam(defaultValue = "0") @Min(0) int page,
+			@RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+		return PageResponse.from(this.query.listRuns(page, size).map(SyncRunResponse::from));
+	}
+
+	@GetMapping("/runs/{id}")
+	@Operation(summary = "Get sync run by id")
+	@ApiResponse(responseCode = "200", description = "Run found")
+	@ApiResponse(responseCode = "404", description = "Run not found")
+	public SyncRunResponse getRun(@PathVariable Long id) {
+		return SyncRunResponse.from(this.query.getRun(id));
+	}
+
+}

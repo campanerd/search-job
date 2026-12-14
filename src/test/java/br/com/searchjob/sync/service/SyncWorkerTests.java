@@ -1,0 +1,147 @@
+package br.com.searchjob.sync.service;
+
+import br.com.searchjob.job.enums.Source;
+import br.com.searchjob.job.repository.JobRepository;
+import br.com.searchjob.job.repository.JobTechnologyRepository;
+import br.com.searchjob.profile.enums.Level;
+import br.com.searchjob.sync.FakeJobSource;
+import br.com.searchjob.sync.JobFilter;
+import br.com.searchjob.sync.JobSearchResult;
+import br.com.searchjob.sync.SyncProperties;
+import br.com.searchjob.sync.SyncTestConfiguration;
+import br.com.searchjob.sync.enums.SyncStatus;
+import br.com.searchjob.sync.model.SyncRun;
+import br.com.searchjob.sync.repository.SearchRepository;
+import br.com.searchjob.sync.repository.SyncRunRepository;
+import br.com.searchjob.technology.repository.TechnologyRepository;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Set;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * The worker alone, called directly with a fake source and its own limits.
+ */
+@SpringBootTest(properties = "spring.datasource.url=jdbc:sqlite::memory:")
+@Import(SyncTestConfiguration.class)
+class SyncWorkerTests {
+
+	@Autowired
+	private FakeJobSource source;
+
+	@Autowired
+	private SyncRunRepository runRepository;
+
+	@Autowired
+	private SearchRepository searchRepository;
+
+	@Autowired
+	private JobRepository jobRepository;
+
+	@Autowired
+	private JobTechnologyRepository jobTechnologyRepository;
+
+	@Autowired
+	private TechnologyRepository technologyRepository;
+
+	@Autowired
+	private SyncJobWriter writer;
+
+	@Autowired
+	private Clock clock;
+
+	@BeforeEach
+	void prepare() {
+		cleanTables();
+		this.source.reset();
+	}
+
+	@AfterEach
+	void cleanTables() {
+		this.runRepository.deleteAll();
+		this.searchRepository.deleteAll();
+		this.jobTechnologyRepository.deleteAll();
+		this.jobRepository.deleteAll();
+		this.technologyRepository.deleteAll();
+	}
+
+	@Test
+	void searchesBeyondTheLimitAreSkippedAndTheRunSaysSo() {
+		SyncRun run = newRun();
+		List<JobFilter> filters = List.of(term("a"), term("b"), term("c"), term("d"), term("e"));
+
+		worker(2).run(run.getId(), this.source, filters);
+
+		assertThat(this.source.calls()).extracting(JobFilter::searchTerm).containsExactly("a", "b");
+		SyncRun finished = this.runRepository.findById(run.getId()).orElseThrow();
+		assertThat(finished.getStatus()).isEqualTo(SyncStatus.SUCCEEDED);
+		assertThat(finished.getMessage())
+			.isEqualTo("Searches made: 2. Search limit reached (2), 3 search(es) skipped.");
+		assertThat(this.searchRepository.count()).isEqualTo(2);
+	}
+
+	@Test
+	void equalFiltersCountOnceAgainstTheLimitAndAreSearchedOnce() {
+		SyncRun run = newRun();
+		// "Java" and "java " are the same search (the key lowercases and trims the term)
+		List<JobFilter> filters = List.of(term("Java"), term("java "), term("sql"), term("JAVA"));
+
+		worker(20).run(run.getId(), this.source, filters);
+
+		assertThat(this.source.calls()).extracting(JobFilter::searchTerm).containsExactly("Java", "sql");
+		SyncRun finished = this.runRepository.findById(run.getId()).orElseThrow();
+		assertThat(finished.getMessage()).isEqualTo("Searches made: 2.");
+	}
+
+	@Test
+	void sameJobInTwoSearchesOfTheSameRunIsSavedOnce() {
+		SyncRun run = newRun();
+		this.source.alwaysRespondWith(new JobSearchResult(List.of(FakeJobSource.job("A1", "Java dev")), 1));
+
+		worker(20).run(run.getId(), this.source, List.of(term("java"), term("backend")));
+
+		SyncRun finished = this.runRepository.findById(run.getId()).orElseThrow();
+		assertThat(finished.getReadCount()).isEqualTo(2);
+		assertThat(finished.getNewCount()).isEqualTo(1);
+		assertThat(finished.getUpdatedCount()).isEqualTo(1);
+		assertThat(this.jobRepository.count()).isEqualTo(1);
+	}
+
+	@Test
+	void runClosedAsAbandonedWhileWorkingIsNotChangedByTheWorker() {
+		SyncRun run = newRun();
+		SyncRun abandoned = this.runRepository.findById(run.getId()).orElseThrow();
+		abandoned.fail(LocalDateTime.now(), "Abandoned: closed by a newer sync");
+		this.runRepository.save(abandoned);
+
+		worker(20).run(run.getId(), this.source, List.of(term("java")));
+
+		SyncRun after = this.runRepository.findById(run.getId()).orElseThrow();
+		assertThat(after.getStatus()).isEqualTo(SyncStatus.FAILED);
+		assertThat(after.getMessage()).isEqualTo("Abandoned: closed by a newer sync");
+	}
+
+	private SyncWorker worker(int maxSearches) {
+		return new SyncWorker(this.runRepository, this.searchRepository, this.jobRepository, this.writer,
+				new SyncProperties(maxSearches, Duration.ofMinutes(30)), this.clock);
+	}
+
+	private SyncRun newRun() {
+		return this.runRepository.save(new SyncRun(Source.MEU_PADRINHO, LocalDateTime.now(this.clock)));
+	}
+
+	private static JobFilter term(String term) {
+		return new JobFilter(Set.of(Level.JUNIOR), null, null, null, term);
+	}
+
+}

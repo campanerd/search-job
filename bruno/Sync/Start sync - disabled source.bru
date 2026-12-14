@@ -1,0 +1,38 @@
+meta {
+  name: Start sync - disabled source
+  type: http
+  seq: 2
+  tags: [
+    Sync
+  ]
+}
+
+post {
+  url: {{baseUrl}}/sync
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "source": "MEU_PADRINHO",
+    "profileIds": [
+      0
+    ]
+  }
+}
+
+assert {
+  res.status: eq 409
+}
+
+tests {
+  test("a disabled source is refused with 409 and nothing starts", function() {
+    expect(res.getStatus()).to.equal(409);
+  });
+}
+
+docs {
+  Asks for a sync of one source that is turned off (the default). The API refuses with 409 and creates no run.
+  The profile id 0 never exists, so even with the source turned on this request cannot start a real sync (it answers 404).
+}

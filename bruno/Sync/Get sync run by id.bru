@@ -1,0 +1,46 @@
+meta {
+  name: Get sync run by id
+  type: http
+  seq: 5
+  tags: [
+    Sync
+  ]
+}
+
+get {
+  url: {{baseUrl}}/sync/runs/:id
+  body: none
+  auth: inherit
+}
+
+params:path {
+  id: 1
+}
+
+assert {
+  res.status: lt 500
+}
+
+tests {
+  // Run 1 may not exist (404) in a fresh database
+  test("returns 200 with the run or 404 when it does not exist", function() {
+    expect([200, 404]).to.include(res.getStatus());
+  });
+
+  test("when found, the run has a status and the counters", function() {
+    if (res.getStatus() !== 200) {
+      return;
+    }
+    const run = res.getBody();
+    expect(run.id).to.equal(1);
+    expect(["RUNNING", "SUCCEEDED", "FAILED"]).to.include(run.status);
+    expect(run.readCount).to.be.at.least(0);
+    expect(run.overflow).to.be.a("boolean");
+  });
+}
+
+docs {
+  One sync run. Poll it after "Start sync" until the status is no longer RUNNING. When it is FAILED, message tells why
+  (the counters show what was done before the failure); when overflow is true, message has the warning.
+  Errors: 404 if the run does not exist.
+}

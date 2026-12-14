@@ -170,6 +170,13 @@ Table user_skill {
   }
 }
 
+Table job_analysis {
+  job_id integer [pk, ref: - job.id, note: 'one analysis per job; a new one replaces the old one']
+  requirements text [not null, note: 'JSON list of requirements the AI found: name, kind (TECHNOLOGY, EXPERIENCE, LANGUAGE, OTHER), required']
+  model varchar(100) [not null, note: 'model that wrote it, or source-technologies when the job had no description']
+  created_at timestamp [not null]
+}
+
 Table job_application {
   user_id integer [not null, ref: > app_user.id]
   job_id integer [not null, ref: > job.id]

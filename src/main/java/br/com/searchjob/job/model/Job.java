@@ -109,4 +109,16 @@ public class Job {
 		this.syncedAt = syncedAt;
 	}
 
+	/**
+	 * Records that a sync saw this job again: refreshes {@code syncedAt} and takes the
+	 * open/closed situation the source reports now. Nothing else changes.
+	 * @return true if the job was active and became inactive
+	 */
+	public boolean markSeen(LocalDateTime now, boolean active) {
+		boolean deactivated = this.active && !active;
+		this.syncedAt = now;
+		this.active = active;
+		return deactivated;
+	}
+
 }

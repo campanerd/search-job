@@ -58,6 +58,20 @@ class OpenApiTests {
 	}
 
 	@Test
+	void documentsTheSyncApis() throws Exception {
+		this.mockMvc.perform(get("/v3/api-docs"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.paths['/sync'].post.tags[0]").value("Sync"))
+			.andExpect(jsonPath("$.paths['/sync'].post.summary").value("Start sync"))
+			.andExpect(jsonPath("$.paths['/sync'].post.responses['202']").exists())
+			.andExpect(jsonPath("$.paths['/sync'].post.responses['404']").exists())
+			.andExpect(jsonPath("$.paths['/sync'].post.responses['409']").exists())
+			.andExpect(jsonPath("$.paths['/sync/runs'].get.summary").value("List sync runs"))
+			.andExpect(jsonPath("$.paths['/sync/runs/{id}'].get.summary").value("Get sync run by id"))
+			.andExpect(jsonPath("$.paths['/sync/runs/{id}'].get.responses['404']").exists());
+	}
+
+	@Test
 	void servesSwaggerUi() throws Exception {
 		this.mockMvc.perform(get("/swagger-ui.html")).andExpect(status().is3xxRedirection());
 		this.mockMvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk());

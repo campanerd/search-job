@@ -1,0 +1,54 @@
+meta {
+  name: Start sync
+  type: http
+  seq: 1
+  tags: [
+    Sync
+  ]
+}
+
+post {
+  url: {{baseUrl}}/sync
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: lt 500
+}
+
+tests {
+  // Every source is off by default, so a fresh app answers 409. Turn a source on in the configuration to get 202.
+  test("returns 202 when a source is enabled or 409 when none is", function() {
+    expect([202, 409]).to.include(res.getStatus());
+  });
+
+  test("when started, answers right away with one RUNNING run per source", function() {
+    if (res.getStatus() !== 202) {
+      return;
+    }
+    const body = res.getBody();
+    expect(body.runs).to.be.an("array");
+    expect(body.runs.length).to.be.at.least(1);
+    body.runs.forEach(function(run) {
+      expect(run.id).to.be.a("number");
+      expect(run.status).to.equal("RUNNING");
+      expect(run.finishedAt).to.equal(null);
+    });
+    expect(body.disabledSources).to.be.an("array");
+  });
+}
+
+docs {
+  Starts a sync in the background and answers right away (202) with one run per source, all RUNNING. Follow them with
+  "Get sync run by id" or "List sync runs".
+  For each profile it asks each enabled source for the newest jobs (first page only): one search per REQUIRED technology of
+  the profile (the term), or one search with no term if it has none. Profiles with the same filter share one search.
+  Only jobs that do not exist yet are saved; the ones already stored are only marked as seen. At most sync.max-searches-per-run
+  (20) searches per source per run.
+  The body is optional: { "source": "MEU_PADRINHO" } limits the sync to one source and { "profileIds": [1, 2] } to some profiles
+  (default: all enabled sources and all profiles). Disabled sources are skipped and listed in disabledSources.
+  Only one sync runs at a time. A run that stays RUNNING for more than 30 minutes is considered abandoned.
+  Errors: 400 for an invalid source or profile ids; 404 if some profile does not exist; 409 if a sync is already running,
+  if the source asked for is disabled, or if no source is enabled (the default: sources are off until someone turns them on).
+}

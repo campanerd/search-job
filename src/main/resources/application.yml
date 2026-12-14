@@ -47,3 +47,5 @@ sync.api-br.request-timeout: 20s
 # Lista de repositórios (owner/nome) para manter; vazio = todos. "exclude-repositories" tira os listados.
 # sync.api-br.repositories: backend-br/vagas,backend-pt/vagas
 # sync.api-br.exclude-repositories:
+# ITJobs.pt: desligado por padrao (sync.itjobs.enabled=false). A chave vem so da variavel de ambiente ITJOBS_API_KEY
+sync.itjobs.api-key: "${ITJOBS_API_KEY:}"

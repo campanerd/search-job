@@ -1,0 +1,255 @@
+meta {
+  name: Search jobs for a profile
+  type: http
+  seq: 9
+  tags: [
+    Profiles
+  ]
+}
+
+get {
+  url: {{baseUrl}}/profiles/:profileId/jobs
+  body: none
+  auth: inherit
+}
+
+params:query {
+  page: 0
+  size: 20
+}
+
+params:path {
+  profileId: 
+}
+
+docs {
+  Active jobs that match the profile, best first (score, known technologies, newest, id). Filled profile filters (level, area, workMode, contractType, city, state, minSalary) drop jobs that do not match; a job with no data for a filter stays and the field is listed in unknownFields. REQUIRED technologies drop jobs that lack them, AVOID drops jobs that have them, PREFERRED adds its weight to the score. A job with no technologies stored is kept (technologiesKnown=false, no points). Jobs with the same title and company are grouped in one item (duplicates, duplicateJobIds).
+}
+
+example {
+  name: 200 Response
+  description: Page of matches (items is empty if none match)
+  
+  request: {
+    url: {{baseUrl}}/profiles/:profileId/jobs
+    method: GET
+    mode: none
+    params:query: {
+      page: 0
+      size: 20
+    }
+  
+    params:path: {
+      profileId: 
+    }
+  }
+  
+  response: {
+    headers: {
+      Content-Type: */*
+    }
+  
+    status: {
+      code: 200
+      text: OK
+    }
+  
+    body: {
+      type: text
+      content: '''
+        {
+          "items": [
+            {
+              "job": {
+                "id": 0,
+                "source": "MEU_PADRINHO",
+                "externalId": "",
+                "slug": "",
+                "title": "",
+                "company": "",
+                "platform": "",
+                "url": "",
+                "description": "",
+                "level": "INTERN",
+                "area": "QA",
+                "workMode": "REMOTE",
+                "contractType": "CLT",
+                "city": "",
+                "state": "",
+                "salaryMin": 0,
+                "salaryMax": 0,
+                "publishedAt": "",
+                "active": false,
+                "syncedAt": ""
+              },
+              "siteLink": "",
+              "score": 0,
+              "technologiesKnown": false,
+              "matchedPreferred": [],
+              "matchedRequired": [],
+              "unknownFields": [],
+              "duplicates": 0,
+              "duplicateJobIds": []
+            }
+          ],
+          "page": 0,
+          "size": 0,
+          "totalItems": 0,
+          "totalPages": 0
+        }
+      '''
+    }
+  }
+}
+
+example {
+  name: 400 Response
+  description: Negative page, or size outside 1 to 100
+  
+  request: {
+    url: {{baseUrl}}/profiles/:profileId/jobs
+    method: GET
+    mode: none
+    params:query: {
+      page: 0
+      size: 20
+    }
+  
+    params:path: {
+      profileId: 
+    }
+  }
+  
+  response: {
+    headers: {
+      Content-Type: */*
+    }
+  
+    status: {
+      code: 400
+      text: Bad Request
+    }
+  
+    body: {
+      type: text
+      content: '''
+        {
+          "items": [
+            {
+              "job": {
+                "id": 0,
+                "source": "MEU_PADRINHO",
+                "externalId": "",
+                "slug": "",
+                "title": "",
+                "company": "",
+                "platform": "",
+                "url": "",
+                "description": "",
+                "level": "INTERN",
+                "area": "QA",
+                "workMode": "REMOTE",
+                "contractType": "CLT",
+                "city": "",
+                "state": "",
+                "salaryMin": 0,
+                "salaryMax": 0,
+                "publishedAt": "",
+                "active": false,
+                "syncedAt": ""
+              },
+              "siteLink": "",
+              "score": 0,
+              "technologiesKnown": false,
+              "matchedPreferred": [],
+              "matchedRequired": [],
+              "unknownFields": [],
+              "duplicates": 0,
+              "duplicateJobIds": []
+            }
+          ],
+          "page": 0,
+          "size": 0,
+          "totalItems": 0,
+          "totalPages": 0
+        }
+      '''
+    }
+  }
+}
+
+example {
+  name: 404 Response
+  description: Profile not found
+  
+  request: {
+    url: {{baseUrl}}/profiles/:profileId/jobs
+    method: GET
+    mode: none
+    params:query: {
+      page: 0
+      size: 20
+    }
+  
+    params:path: {
+      profileId: 
+    }
+  }
+  
+  response: {
+    headers: {
+      Content-Type: */*
+    }
+  
+    status: {
+      code: 404
+      text: Not Found
+    }
+  
+    body: {
+      type: text
+      content: '''
+        {
+          "items": [
+            {
+              "job": {
+                "id": 0,
+                "source": "MEU_PADRINHO",
+                "externalId": "",
+                "slug": "",
+                "title": "",
+                "company": "",
+                "platform": "",
+                "url": "",
+                "description": "",
+                "level": "INTERN",
+                "area": "QA",
+                "workMode": "REMOTE",
+                "contractType": "CLT",
+                "city": "",
+                "state": "",
+                "salaryMin": 0,
+                "salaryMax": 0,
+                "publishedAt": "",
+                "active": false,
+                "syncedAt": ""
+              },
+              "siteLink": "",
+              "score": 0,
+              "technologiesKnown": false,
+              "matchedPreferred": [],
+              "matchedRequired": [],
+              "unknownFields": [],
+              "duplicates": 0,
+              "duplicateJobIds": []
+            }
+          ],
+          "page": 0,
+          "size": 0,
+          "totalItems": 0,
+          "totalPages": 0
+        }
+      '''
+    }
+  }
+}

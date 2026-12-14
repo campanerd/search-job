@@ -2,6 +2,8 @@ package br.com.searchjob.sync;
 
 import br.com.searchjob.job.model.Job;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -28,6 +30,11 @@ public record JobSearchResult(List<Job> jobs, int totalInSource, Map<String, Lis
 
 	public static JobSearchResult empty() {
 		return new JobSearchResult(List.of(), 0);
+	}
+
+	/** Technology names the source gave for the job; empty when it gave none. */
+	public List<String> technologiesOf(Job job) {
+		return this.technologies.getOrDefault(job.getExternalId(), List.of());
 	}
 
 }

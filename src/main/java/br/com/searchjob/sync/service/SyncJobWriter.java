@@ -5,6 +5,7 @@ import br.com.searchjob.job.model.JobTechnology;
 import br.com.searchjob.job.model.JobTechnologyId;
 import br.com.searchjob.job.repository.JobRepository;
 import br.com.searchjob.job.repository.JobTechnologyRepository;
+import br.com.searchjob.sync.JobDetails;
 import br.com.searchjob.technology.model.Technology;
 import br.com.searchjob.technology.repository.TechnologyRepository;
 import lombok.RequiredArgsConstructor;
@@ -61,6 +62,50 @@ public class SyncJobWriter {
 		boolean deactivated = job.markSeen(now, active);
 		this.jobRepository.save(job);
 		linkTechnologies(jobId, technologyNames);
+		return deactivated;
+	}
+
+	/**
+	 * Saves what the detail of a job gave: the description and the fields it fills, and
+	 * the technologies (not duplicated). Does nothing if the job was deleted meanwhile.
+	 * @return true if the job still existed
+	 */
+	@Transactional
+	public boolean applyDetails(Long jobId, JobDetails details) {
+		Job job = this.jobRepository.findById(jobId).orElse(null);
+		if (job == null) {
+			return false;
+		}
+		job.applyDetails(details.description(), details.url(), details.city(), details.state(), details.contractType());
+		this.jobRepository.save(job);
+		linkTechnologies(jobId, details.technologies());
+		return true;
+	}
+
+	/**
+	 * The source confirmed the job is still open: refreshes its sync date (so the next
+	 * check starts with the jobs confirmed the longest ago).
+	 */
+	@Transactional
+	public void confirmOpen(Long jobId, LocalDateTime now) {
+		this.jobRepository.findById(jobId).ifPresent((job) -> {
+			job.markSeen(now, true);
+			this.jobRepository.save(job);
+		});
+	}
+
+	/**
+	 * The source says the job is closed.
+	 * @return true if the job was active and became inactive
+	 */
+	@Transactional
+	public boolean closeJob(Long jobId) {
+		Job job = this.jobRepository.findById(jobId).orElse(null);
+		if (job == null) {
+			return false;
+		}
+		boolean deactivated = job.close();
+		this.jobRepository.save(job);
 		return deactivated;
 	}
 

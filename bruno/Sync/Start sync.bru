@@ -48,6 +48,10 @@ docs {
   (20) searches per source per run.
   The body is optional: { "source": "MEU_PADRINHO" } limits the sync to one source and { "profileIds": [1, 2] } to some profiles
   (default: all enabled sources and all profiles). Disabled sources are skipped and listed in disabledSources.
+  For sources that have job details (Meu Padrinho) it also fetches the description, link, place, contract type and
+  technologies of the active jobs that have none yet (at most sync.max-details-per-run, 30); the message of the run says
+  how many ("Details fetched: N"). A detail that fails is counted and the sync goes on. The daily schedule
+  (sync.schedule.enabled, off by default) runs this sync and then the open-job check.
   Only one sync runs at a time. A run that stays RUNNING for more than 30 minutes is considered abandoned.
   Errors: 400 for an invalid source or profile ids; 404 if some profile does not exist; 409 if a sync is already running,
   if the source asked for is disabled, or if no source is enabled (the default: sources are off until someone turns them on).

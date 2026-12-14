@@ -1,0 +1,36 @@
+meta {
+  name: Start open-job check - disabled source
+  type: http
+  seq: 7
+  tags: [
+    Sync
+  ]
+}
+
+post {
+  url: {{baseUrl}}/sync/verify
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "source": "MEU_PADRINHO"
+  }
+}
+
+assert {
+  res.status: lt 500
+}
+
+tests {
+  // Disabled by default (409). If someone turned it on, 409 can still come from a sync or check that is running.
+  test("a disabled source is refused with 409 and nothing starts", function() {
+    expect([202, 409]).to.include(res.getStatus());
+  });
+}
+
+docs {
+  Asks for an open-job check of one source that is turned off (the default). The API refuses with 409 and creates no run.
+  If Meu Padrinho was turned on in the configuration, the request starts a real check (202).
+}

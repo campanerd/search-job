@@ -25,6 +25,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -94,9 +95,41 @@ public class ProfileJobSearch {
 		List<ProfileTechnology> profileTechnologies = this.profileTechnologyRepository.findByProfileId(profileId);
 		Map<Long, String> technologyNames = technologyNames(profileTechnologies);
 
-		List<Job> candidates = this.jobRepository.findAll(candidates(profile));
-		Map<Long, Set<Long>> jobTechnologies = jobTechnologies(candidates);
+		List<Evaluation> kept = evaluate(profile, profileTechnologies, technologyNames, candidates(profile));
 
+		List<ProfileJobMatchResponse> groups = group(kept);
+		int from = (int) Math.min((long) page * size, groups.size());
+		int to = (int) Math.min((long) from + size, groups.size());
+		return PageResponse.from(new PageImpl<>(groups.subList(from, to), PageRequest.of(page, size), groups.size()));
+	}
+
+	/**
+	 * Ids of the jobs that match the profile (same rules as {@link #search}, duplicates
+	 * included) and were published since the given moment; a job without publication date
+	 * counts by its sync date. Used by the open-job check to pick recent jobs of
+	 * interest.
+	 */
+	@Transactional(readOnly = true)
+	public Set<Long> matchingJobIds(Long profileId, LocalDateTime since) {
+		Profile profile = this.profileQuery.getProfile(profileId);
+		List<ProfileTechnology> profileTechnologies = this.profileTechnologyRepository.findByProfileId(profileId);
+		Map<Long, String> technologyNames = technologyNames(profileTechnologies);
+		Specification<Job> recent = (root, query, builder) -> builder.or(
+				builder.greaterThanOrEqualTo(root.<LocalDateTime>get("publishedAt"), since),
+				builder.and(builder.isNull(root.get("publishedAt")),
+						builder.greaterThanOrEqualTo(root.<LocalDateTime>get("syncedAt"), since)));
+		Set<Long> ids = new HashSet<>();
+		for (Evaluation evaluation : evaluate(profile, profileTechnologies, technologyNames,
+				candidates(profile).and(recent))) {
+			ids.add(evaluation.job().getId());
+		}
+		return ids;
+	}
+
+	private List<Evaluation> evaluate(Profile profile, List<ProfileTechnology> profileTechnologies,
+			Map<Long, String> technologyNames, Specification<Job> specification) {
+		List<Job> candidates = this.jobRepository.findAll(specification);
+		Map<Long, Set<Long>> jobTechnologies = jobTechnologies(candidates);
 		List<Evaluation> kept = new ArrayList<>();
 		for (Job job : candidates) {
 			Set<Long> ids = jobTechnologies.getOrDefault(job.getId(), Set.of());
@@ -106,11 +139,7 @@ public class ProfileJobSearch {
 			}
 		}
 		kept.sort(ProfileJobScorer.BEST_FIRST);
-
-		List<ProfileJobMatchResponse> groups = group(kept);
-		int from = (int) Math.min((long) page * size, groups.size());
-		int to = (int) Math.min((long) from + size, groups.size());
-		return PageResponse.from(new PageImpl<>(groups.subList(from, to), PageRequest.of(page, size), groups.size()));
+		return kept;
 	}
 
 	// Vagas ativas e filtros de atributo: "dado da vaga nulo OU igual ao do perfil"

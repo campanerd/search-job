@@ -1,6 +1,7 @@
 package br.com.searchjob.ai.web;
 
 import br.com.searchjob.ai.FakeAiClient;
+import br.com.searchjob.ai.repository.ApplicationAnswerRepository;
 import br.com.searchjob.ai.repository.JobAnalysisRepository;
 import br.com.searchjob.job.enums.Source;
 import br.com.searchjob.job.model.Job;
@@ -8,6 +9,11 @@ import br.com.searchjob.job.model.JobTechnology;
 import br.com.searchjob.job.repository.JobRepository;
 import br.com.searchjob.job.repository.JobTechnologyRepository;
 import br.com.searchjob.jobapplication.repository.JobApplicationRepository;
+import br.com.searchjob.profile.enums.Requirement;
+import br.com.searchjob.profile.model.Profile;
+import br.com.searchjob.profile.model.ProfileTechnology;
+import br.com.searchjob.profile.repository.ProfileRepository;
+import br.com.searchjob.profile.repository.ProfileTechnologyRepository;
 import br.com.searchjob.technology.model.Technology;
 import br.com.searchjob.technology.repository.TechnologyRepository;
 import br.com.searchjob.user.enums.SkillLevel;
@@ -31,6 +37,9 @@ abstract class AiControllerTestSupport {
 	protected FakeAiClient fakeAi;
 
 	@Autowired
+	protected ApplicationAnswerRepository answerRepository;
+
+	@Autowired
 	protected JobAnalysisRepository analysisRepository;
 
 	@Autowired
@@ -41,6 +50,12 @@ abstract class AiControllerTestSupport {
 
 	@Autowired
 	protected JobApplicationRepository jobApplicationRepository;
+
+	@Autowired
+	protected ProfileRepository profileRepository;
+
+	@Autowired
+	protected ProfileTechnologyRepository profileTechnologyRepository;
 
 	@Autowired
 	protected TechnologyRepository technologyRepository;
@@ -61,9 +76,12 @@ abstract class AiControllerTestSupport {
 	// before parents
 	@AfterEach
 	void cleanTables() {
+		this.answerRepository.deleteAll();
 		this.analysisRepository.deleteAll();
 		this.jobApplicationRepository.deleteAll();
 		this.userSkillRepository.deleteAll();
+		this.profileTechnologyRepository.deleteAll();
+		this.profileRepository.deleteAll();
 		this.jobTechnologyRepository.deleteAll();
 		this.jobRepository.deleteAll();
 		this.technologyRepository.deleteAll();
@@ -102,6 +120,16 @@ abstract class AiControllerTestSupport {
 
 	protected void addSkill(long userId, String technology, SkillLevel level) {
 		this.userSkillRepository.save(new UserSkill(userId, technologyId(technology), level));
+	}
+
+	protected long createProfile(long userId, String name, String intent) {
+		Profile profile = new Profile(userId, name, null, null, null, null, null, null, null);
+		profile.changeIntent(intent);
+		return this.profileRepository.save(profile).getId();
+	}
+
+	protected void addProfileTechnology(long profileId, String technology, Requirement requirement) {
+		this.profileTechnologyRepository.save(new ProfileTechnology(profileId, technologyId(technology), requirement));
 	}
 
 }

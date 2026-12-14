@@ -49,7 +49,7 @@ class DailyQuotaTests {
 
 	private static AiProperties properties(boolean enabled, String key, int perDay) {
 		return new AiProperties(enabled, "http://localhost/v1", "m", key, perDay, Duration.ofSeconds(5), 12000, 1000,
-				Duration.ofSeconds(10));
+				20, Duration.ofSeconds(10));
 	}
 
 	@Test

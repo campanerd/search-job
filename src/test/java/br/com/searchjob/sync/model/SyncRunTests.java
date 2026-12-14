@@ -135,4 +135,23 @@ class SyncRunTests {
 		assertThat(finished.getReadCount()).isEqualTo(1);
 	}
 
+	@Test
+	void markStartedMovesTheStartToTheMomentTheWorkBegins() {
+		SyncRun run = new SyncRun(Source.MEU_PADRINHO, START);
+
+		run.markStarted(START.plusMinutes(40));
+
+		assertThat(run.getStartedAt()).isEqualTo(START.plusMinutes(40));
+		assertThat(run.getStatus()).isEqualTo(SyncStatus.RUNNING);
+	}
+
+	@Test
+	void markStartedOnAFinishedRunIsRefused() {
+		SyncRun run = new SyncRun(Source.MEU_PADRINHO, START);
+		run.fail(END, "failed");
+
+		assertThatThrownBy(() -> run.markStarted(END.plusMinutes(1))).isInstanceOf(IllegalStateException.class);
+		assertThat(run.getStartedAt()).isEqualTo(START);
+	}
+
 }

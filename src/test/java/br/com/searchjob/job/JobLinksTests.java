@@ -38,4 +38,45 @@ class JobLinksTests {
 		assertThat(JobLinks.siteLink(null, "Ab12Cd34", "dev-java")).isNull();
 	}
 
+	@Test
+	void himalayasLinkIsTheSlugWhenItIsAWebAddress() {
+		assertThat(
+				JobLinks.siteLink(Source.HIMALAYAS, "id1", "https://himalayas.app/companies/empresa/jobs/dev-java-1"))
+			.isEqualTo("https://himalayas.app/companies/empresa/jobs/dev-java-1");
+		assertThat(JobLinks.siteLink(Source.HIMALAYAS, "id1", "HTTP://exemplo.invalid/vaga"))
+			.isEqualTo("HTTP://exemplo.invalid/vaga");
+	}
+
+	@Test
+	void himalayasLinkComesFromTheJobToo() {
+		Job job = Job.builder()
+			.source(Source.HIMALAYAS)
+			.externalId("g1")
+			.slug("https://himalayas.app/companies/empresa/jobs/dev-java-1")
+			.build();
+
+		assertThat(JobLinks.siteLink(job)).isEqualTo("https://himalayas.app/companies/empresa/jobs/dev-java-1");
+	}
+
+	@Test
+	void himalayasHasNoLinkWhenTheSlugIsMissingOrIsNotAWebAddress() {
+		assertThat(JobLinks.siteLink(Source.HIMALAYAS, "id1", null)).isNull();
+		assertThat(JobLinks.siteLink(Source.HIMALAYAS, "id1", " ")).isNull();
+		assertThat(JobLinks.siteLink(Source.HIMALAYAS, "id1", "dev-java-1")).isNull();
+		assertThat(JobLinks.siteLink(Source.HIMALAYAS, "id1", "javascript:alert(1)")).isNull();
+		assertThat(JobLinks.siteLink(Source.HIMALAYAS, "id1", "ftp://exemplo.invalid/vaga")).isNull();
+	}
+
+	@Test
+	void himalayasLinkDoesNotNeedTheExternalId() {
+		assertThat(JobLinks.siteLink(Source.HIMALAYAS, null, "https://himalayas.app/jobs/1"))
+			.isEqualTo("https://himalayas.app/jobs/1");
+	}
+
+	@Test
+	void otherSourcesHaveNoLinkEvenWithAWebAddressInTheSlug() {
+		assertThat(JobLinks.siteLink(Source.ITJOBS, "1", "https://exemplo.invalid/vaga")).isNull();
+		assertThat(JobLinks.siteLink(Source.API_BR, "1", "https://exemplo.invalid/vaga")).isNull();
+	}
+
 }

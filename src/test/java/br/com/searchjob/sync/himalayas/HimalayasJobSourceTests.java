@@ -9,6 +9,7 @@ import br.com.searchjob.profile.enums.WorkMode;
 import br.com.searchjob.sync.JobFilter;
 import br.com.searchjob.sync.JobSearchResult;
 import br.com.searchjob.sync.JobSourceException;
+import br.com.searchjob.sync.SearchKeys;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
@@ -662,6 +663,89 @@ class HimalayasJobSourceTests {
 	@Test
 	void sourceIsHimalayas() {
 		assertThat(source().source()).isEqualTo(Source.HIMALAYAS);
+	}
+
+	// ---- truncated (overflow) and warnings
+
+	@Test
+	void readingThatEndsOnAShortPageOrWithTheTotalIsNotTruncated() {
+		this.replies.add(Reply.ok(page(null, "a", "b")));
+		this.replies.add(Reply.ok(page(null, "c")));
+
+		JobSearchResult shortPage = source(Settings.defaults().pages(2, 10)).fetchLatest(JobFilter.empty());
+
+		assertThat(shortPage.truncated()).isFalse();
+		assertThat(shortPage.warnings()).isEmpty();
+
+		this.replies.add(Reply.ok(page(4, "a", "b")));
+		this.replies.add(Reply.ok(page(4, "c", "d")));
+		assertThat(source(Settings.defaults().pages(2, 10)).fetchLatest(JobFilter.empty()).truncated()).isFalse();
+	}
+
+	@Test
+	void stoppingAtTheCeilingOfPagesWithMoreJobsLeftIsTruncated() {
+		this.replies.add(Reply.ok(page(100, "a", "b")));
+		this.replies.add(Reply.ok(page(100, "c", "d")));
+
+		JobSearchResult result = source(Settings.defaults().pages(2, 2)).fetchLatest(JobFilter.empty());
+
+		assertThat(result.truncated()).isTrue();
+	}
+
+	@Test
+	void secondCountryFailingKeepsTheFirstButIsTruncatedAndWarnsWithoutTheErrorText() {
+		this.replies.add(Reply.ok(page(null, "a")));
+		this.replies.add(Reply.status(500));
+
+		JobSearchResult result = source(Settings.defaults().countries("PT", "BR")).fetchLatest(JobFilter.empty());
+
+		assertThat(result.jobs()).extracting(Job::getExternalId).containsExactly("a");
+		assertThat(result.truncated()).isTrue();
+		assertThat(result.warnings())
+			.containsExactly("Himalayas search stopped early at country BR, so some jobs may be missing");
+	}
+
+	@Test
+	void laterPageFailingIsTruncatedAndWarns() {
+		this.replies.add(Reply.ok(page(null, "a", "b")));
+		this.replies.add(Reply.status(500));
+
+		JobSearchResult result = source(Settings.defaults().pages(2, 10)).fetchLatest(JobFilter.empty());
+
+		assertThat(result.truncated()).isTrue();
+		assertThat(result.warnings()).hasSize(1);
+	}
+
+	// ---- normalize (the same request must share one search)
+
+	@Test
+	void normalizeClearsWhatHimalayasIgnoresAndWritesTheDefaultQueryWhenThereIsNoTerm() {
+		JobFilter filter = new JobFilter(Set.of(Level.JUNIOR), Set.of(Area.BACKEND), Set.of(WorkMode.REMOTE),
+				Set.of(ContractType.CLT), null);
+
+		JobFilter normalized = source().normalize(filter);
+
+		assertThat(normalized).isEqualTo(new JobFilter(null, null, null, null, "java"));
+		assertThat(source().normalize(normalized)).isEqualTo(normalized);
+	}
+
+	@Test
+	void normalizeKeepsTheTermAndTheWorkModesWhenRemoteIsNotAccepted() {
+		JobFilter filter = new JobFilter(Set.of(Level.JUNIOR), null, Set.of(WorkMode.ONSITE), null, "Spring");
+
+		assertThat(source().normalize(filter))
+			.isEqualTo(new JobFilter(null, null, Set.of(WorkMode.ONSITE), null, "Spring"));
+	}
+
+	@Test
+	void filtersThatDifferOnlyInIgnoredFieldsGiveTheSameSearchKey() {
+		HimalayasJobSource source = source();
+		JobFilter junior = new JobFilter(Set.of(Level.JUNIOR), Set.of(Area.BACKEND), Set.of(WorkMode.REMOTE), null,
+				null);
+		JobFilter senior = new JobFilter(Set.of(Level.SENIOR), null, null, Set.of(ContractType.PJ), "java");
+
+		assertThat(SearchKeys.of(Source.HIMALAYAS, source.normalize(junior)))
+			.isEqualTo(SearchKeys.of(Source.HIMALAYAS, source.normalize(senior)));
 	}
 
 }

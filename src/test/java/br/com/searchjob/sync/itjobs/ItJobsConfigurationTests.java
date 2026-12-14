@@ -46,7 +46,7 @@ class ItJobsConfigurationTests {
 
 		assertThat(itJobs).isInstanceOf(ItJobsJobSource.class);
 		assertThatThrownBy(() -> itJobs.fetchLatest(JobFilter.empty())).isInstanceOf(JobSourceException.class)
-			.hasMessage("A fonte ITJobs.pt está desligada (sync.itjobs.enabled=false).");
+			.hasMessage("ITJobs source is disabled (sync.itjobs.enabled=false)");
 	}
 
 }

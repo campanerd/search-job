@@ -13,6 +13,8 @@ import br.com.searchjob.sync.model.SyncRun;
 import br.com.searchjob.sync.repository.SyncRunRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -23,6 +25,7 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 
 /**
@@ -30,15 +33,27 @@ import java.util.function.Predicate;
  * per source and hands the work to the {@link SyncExecutor}; it answers before any
  * request to a source is made. The work itself is in {@link SyncWorker}.
  * <p>
- * Only one sync may be RUNNING at a time. A run that has been RUNNING for longer than
- * {@code sync.abandoned-after} (30 minutes by default) is considered abandoned (the app
- * stopped, for example): it does not block, and it is closed as FAILED here. The open-job
+ * Only one sync may be queued or running at a time, and that lock is in memory: it is
+ * {@link SyncExecutor#busy()}. So a run that is waiting in the queue behind another one
+ * is never taken for abandoned, however long it waits. What the database says is only
+ * used for what the memory cannot know:
+ * <ul>
+ * <li>when the app starts, every run still RUNNING is a leftover of the previous
+ * execution and is closed as FAILED ({@link #closeInterruptedRuns()});</li>
+ * <li>with nothing running in this app, a RUNNING run older than
+ * {@code sync.abandoned-after} (30 minutes by default) is abandoned (for example, left by
+ * another copy of the app): it does not block and it is closed as FAILED here; a younger
+ * one still blocks.</li>
+ * </ul>
+ * The {@code startedAt} of a run is moved to the moment its work begins. The open-job
  * check follows the same rules and shares the same limit of one execution at a time.
  */
 @Service
 public class SyncService {
 
 	private static final Logger log = LoggerFactory.getLogger(SyncService.class);
+
+	private static final String ALREADY_RUNNING = "A sync is already running; wait for it to finish";
 
 	private final Map<Source, JobSource> sources = new EnumMap<>(Source.class);
 
@@ -70,6 +85,21 @@ public class SyncService {
 	}
 
 	/**
+	 * When the app is ready, nothing of an earlier execution can still be working, so any
+	 * run that is still RUNNING was cut short by the restart: it is closed as FAILED.
+	 */
+	@EventListener(ApplicationReadyEvent.class)
+	public synchronized void closeInterruptedRuns() {
+		LocalDateTime now = LocalDateTime.now(this.clock);
+		for (SyncRun run : this.runRepository.findByStatus(SyncStatus.RUNNING)) {
+			log.warn("Closing sync run {} as interrupted (RUNNING since {}, the app was restarted)", run.getId(),
+					run.getStartedAt());
+			run.fail(now, "Interrupted: the app was restarted while this run was in progress");
+			this.runRepository.save(run);
+		}
+	}
+
+	/**
 	 * @throws ResponseStatusException 404 if a profile does not exist; 409 if the source
 	 * asked for is disabled or unknown, if no source is enabled, or if a sync is already
 	 * running
@@ -86,17 +116,10 @@ public class SyncService {
 		LocalDateTime now = LocalDateTime.now(this.clock);
 		requireNothingRunning(now);
 
-		List<SyncRun> runs = new ArrayList<>();
-		for (JobSource jobSource : toRun) {
-			runs.add(this.runRepository.save(new SyncRun(jobSource.source(), now)));
-		}
+		List<SyncRun> runs = createRuns(toRun, now);
 		// Built before the work is handed over, so the answer always shows RUNNING
 		SyncStartResponse response = new SyncStartResponse(runs.stream().map(SyncRunResponse::from).toList(), disabled);
-		for (int i = 0; i < runs.size(); i++) {
-			Long runId = runs.get(i).getId();
-			JobSource jobSource = toRun.get(i);
-			this.executor.execute(() -> this.worker.run(runId, jobSource, filters));
-		}
+		handOver(runs, toRun, (runId, jobSource) -> this.worker.run(runId, jobSource, filters));
 		return response;
 	}
 
@@ -116,16 +139,9 @@ public class SyncService {
 		LocalDateTime now = LocalDateTime.now(this.clock);
 		requireNothingRunning(now);
 
-		List<SyncRun> runs = new ArrayList<>();
-		for (JobSource jobSource : toRun) {
-			runs.add(this.runRepository.save(new SyncRun(jobSource.source(), now)));
-		}
+		List<SyncRun> runs = createRuns(toRun, now);
 		SyncStartResponse response = new SyncStartResponse(runs.stream().map(SyncRunResponse::from).toList(), disabled);
-		for (int i = 0; i < runs.size(); i++) {
-			Long runId = runs.get(i).getId();
-			JobSource jobSource = toRun.get(i);
-			this.executor.execute(() -> this.verifier.run(runId, jobSource));
-		}
+		handOver(runs, toRun, this.verifier::run);
 		return response;
 	}
 
@@ -156,27 +172,109 @@ public class SyncService {
 		if (!verifiable.isEmpty()) {
 			// Behind the sync on the single sync thread: the runs are created when it is
 			// their turn
-			this.executor.execute(() -> verifyAfterSync(verifiable));
+			try {
+				this.executor.execute(() -> verifyAfterSync(verifiable));
+			}
+			catch (RuntimeException ex) {
+				log.error("Scheduled open-job check could not be queued", ex);
+			}
 		}
 	}
 
 	private void verifyAfterSync(List<JobSource> verifiable) {
 		for (JobSource jobSource : verifiable) {
+			Long runId = null;
 			try {
-				SyncRun run = this.runRepository.save(new SyncRun(jobSource.source(), LocalDateTime.now(this.clock)));
-				this.verifier.run(run.getId(), jobSource);
+				runId = this.runRepository.save(new SyncRun(jobSource.source(), LocalDateTime.now(this.clock))).getId();
+				this.verifier.run(runId, jobSource);
 			}
 			catch (RuntimeException ex) {
 				log.error("Scheduled open-job check of {} failed", jobSource.source(), ex);
+				if (runId != null) {
+					closeRun(runId, "Unexpected error while checking (see the application log)");
+				}
 			}
 		}
 	}
 
+	private List<SyncRun> createRuns(List<JobSource> toRun, LocalDateTime now) {
+		List<SyncRun> runs = new ArrayList<>();
+		for (JobSource jobSource : toRun) {
+			runs.add(this.runRepository.save(new SyncRun(jobSource.source(), now)));
+		}
+		return runs;
+	}
+
+	/**
+	 * Queues the work of each run. If the executor refuses one, that run and the ones
+	 * after it are closed as FAILED (they would stay RUNNING for good otherwise).
+	 */
+	private void handOver(List<SyncRun> runs, List<JobSource> toRun, BiConsumer<Long, JobSource> work) {
+		for (int i = 0; i < runs.size(); i++) {
+			Long runId = runs.get(i).getId();
+			JobSource jobSource = toRun.get(i);
+			try {
+				this.executor.execute(() -> runTracked(runId, () -> work.accept(runId, jobSource)));
+			}
+			catch (RuntimeException ex) {
+				log.error("Could not queue the work of sync run {}", runId, ex);
+				for (int j = i; j < runs.size(); j++) {
+					closeRun(runs.get(j).getId(), "Could not be queued (see the application log)");
+				}
+				throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
+						"Could not start the work (see the application log)");
+			}
+		}
+	}
+
+	/**
+	 * Runs on the sync thread: records the real start and, if the work lets an exception
+	 * out (the worker already catches its own, so this is the recording of the result
+	 * that failed), closes the run as FAILED instead of leaving it RUNNING.
+	 */
+	private void runTracked(Long runId, Runnable work) {
+		try {
+			markStarted(runId);
+			work.run();
+		}
+		catch (RuntimeException ex) {
+			log.error("Sync run {} ended with an error", runId, ex);
+			closeRun(runId, "Unexpected error while running (see the application log)");
+		}
+	}
+
+	private void markStarted(Long runId) {
+		this.runRepository.findById(runId).ifPresent((run) -> {
+			if (run.getStatus() == SyncStatus.RUNNING) {
+				run.markStarted(LocalDateTime.now(this.clock));
+				this.runRepository.save(run);
+			}
+		});
+	}
+
+	/** Closes the run as FAILED if it is still RUNNING; never throws. */
+	private void closeRun(Long runId, String message) {
+		try {
+			this.runRepository.findById(runId).ifPresent((run) -> {
+				if (run.getStatus() == SyncStatus.RUNNING) {
+					run.fail(LocalDateTime.now(this.clock), message);
+					this.runRepository.save(run);
+				}
+			});
+		}
+		catch (RuntimeException ex) {
+			log.error("Could not close sync run {} as failed", runId, ex);
+		}
+	}
+
 	private void requireNothingRunning(LocalDateTime now) {
+		if (this.executor.busy()) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT, ALREADY_RUNNING);
+		}
 		closeAbandonedRuns(now);
 		if (this.runRepository.existsByStatusAndStartedAtAfter(SyncStatus.RUNNING,
 				now.minus(this.properties.abandonedAfter()))) {
-			throw new ResponseStatusException(HttpStatus.CONFLICT, "A sync is already running; wait for it to finish");
+			throw new ResponseStatusException(HttpStatus.CONFLICT, ALREADY_RUNNING);
 		}
 	}
 
@@ -197,7 +295,7 @@ public class SyncService {
 			}
 			if (!jobSource.enabled()) {
 				throw new ResponseStatusException(HttpStatus.CONFLICT,
-						"Source " + requested + " is disabled; turn it on in the configuration to sync it");
+						"Source " + requested + " is disabled; " + jobSource.disabledHint());
 			}
 			toRun.add(jobSource);
 			return;

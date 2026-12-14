@@ -15,9 +15,11 @@ import java.time.ZoneId;
  *
  * @param maxSearchesPerRun most searches one run makes on one source; the rest is skipped
  * (and said in the message of the run)
- * @param abandonedAfter a run that is still RUNNING after this time is considered
- * abandoned (the app stopped, for example): it stops blocking new runs and is marked
- * FAILED the next time a run starts
+ * @param abandonedAfter a run that is still RUNNING after this time, while nothing is
+ * running in this app, is considered abandoned (left by another copy of the app, for
+ * example): it stops blocking new runs and is marked FAILED the next time a run starts.
+ * It does not apply to runs waiting in the queue of this app, and the runs a previous
+ * execution of the app left RUNNING are closed when the app starts
  * @param maxDetailsPerRun most job details a run fetches from one source (only sources
  * that have details, see {@link JobSource#supportsDetails()}); the rest waits for the
  * next run

@@ -19,6 +19,8 @@ public interface SyncRunRepository extends JpaRepository<SyncRun, Long> {
 
 	boolean existsByStatus(SyncStatus status);
 
+	List<SyncRun> findByStatus(SyncStatus status);
+
 	/**
 	 * A run with this status that started after the moment (for example, still alive).
 	 */

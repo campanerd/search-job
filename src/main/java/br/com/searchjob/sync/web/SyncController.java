@@ -42,8 +42,9 @@ public class SyncController {
 					+ "for the newest jobs, one search per REQUIRED technology (the term) or one with no term, "
 					+ "and stores only the jobs that do not exist yet. The body is optional: source limits the "
 					+ "sync to one source, profileIds to some profiles (default: all enabled sources and all "
-					+ "profiles). Disabled sources are skipped and listed in disabledSources. A sync that was "
-					+ "RUNNING for more than 30 minutes is considered abandoned. For sources that have job details "
+					+ "profiles). Disabled sources are skipped and listed in disabledSources. Only one sync runs "
+					+ "at a time (a new one gets 409 while one is queued or running); runs left RUNNING by an app "
+					+ "that stopped are closed as FAILED when the app starts. For sources that have job details "
 					+ "(Meu Padrinho) it also fetches the description and technologies of the active jobs that "
 					+ "have none yet, up to sync.max-details-per-run; the message of the run says how many.")
 	@ApiResponse(responseCode = "202", description = "Sync started; runs hold the ids to follow")
@@ -79,7 +80,7 @@ public class SyncController {
 	@GetMapping("/runs")
 	@Operation(summary = "List sync runs",
 			description = "Paginated list of the runs, newest first. A run is RUNNING, SUCCEEDED or FAILED; "
-					+ "overflow is true when every job of a full page was new, so older jobs may have been "
+					+ "overflow is true when every job read was new and the source has more, so older jobs may have been "
 					+ "left behind (see message).")
 	@ApiResponse(responseCode = "200", description = "Page of runs (items is empty if there are none)")
 	@ApiResponse(responseCode = "400", description = "Negative page, or size outside 1 to 100")

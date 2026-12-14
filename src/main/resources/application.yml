@@ -31,3 +31,19 @@ logging:
     # As queries que o Hibernate executa e os valores dos parâmetros
     org.hibernate.SQL: DEBUG
     org.hibernate.orm.jdbc.bind: TRACE
+
+# API BR (agregador de vagas do GitHub). Desligada: só o Davi liga, depois de conferir os termos de uso.
+# Chaves com ponto (formato plano) para não repetir o bloco "sync:" de outras fontes.
+sync.api-br.enabled: false
+sync.api-br.base-url: "https://apibr.com/vagas/api/v2"
+sync.api-br.lang: pt
+sync.api-br.per-page: 100
+sync.api-br.max-pages: 10
+sync.api-br.min-interval: 1s
+sync.api-br.max-retries: 3
+sync.api-br.retry-backoff: 30s
+sync.api-br.max-retry-wait: 2m
+sync.api-br.request-timeout: 20s
+# Lista de repositórios (owner/nome) para manter; vazio = todos. "exclude-repositories" tira os listados.
+# sync.api-br.repositories: backend-br/vagas,backend-pt/vagas
+# sync.api-br.exclude-repositories:

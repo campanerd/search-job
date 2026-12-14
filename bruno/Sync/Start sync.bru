@@ -42,7 +42,7 @@ tests {
 docs {
   Starts a sync in the background and answers right away (202) with one run per source, all RUNNING. Follow them with
   "Get sync run by id" or "List sync runs".
-  For each profile it asks each enabled source for the newest jobs (first page only): one search per REQUIRED technology of
+  For each profile it asks each enabled source for the newest jobs (each source reads as many pages as its settings allow, Meu Padrinho only the first): one search per REQUIRED technology of
   the profile (the term), or one search with no term if it has none. Profiles with the same filter share one search.
   Only jobs that do not exist yet are saved; the ones already stored are only marked as seen. At most sync.max-searches-per-run
   (20) searches per source per run.
@@ -52,7 +52,8 @@ docs {
   technologies of the active jobs that have none yet (at most sync.max-details-per-run, 30); the message of the run says
   how many ("Details fetched: N"). A detail that fails is counted and the sync goes on. The daily schedule
   (sync.schedule.enabled, off by default) runs this sync and then the open-job check.
-  Only one sync runs at a time. A run that stays RUNNING for more than 30 minutes is considered abandoned.
+  Only one sync runs at a time: while one is queued or running, a new one gets 409. A run left RUNNING by an app that stopped
+  is closed as FAILED when the app starts. startedAt is when the work really began.
   Errors: 400 for an invalid source or profile ids; 404 if some profile does not exist; 409 if a sync is already running,
   if the source asked for is disabled, or if no source is enabled (the default: sources are off until someone turns them on).
 }

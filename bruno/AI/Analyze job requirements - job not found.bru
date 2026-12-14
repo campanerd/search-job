@@ -1,0 +1,46 @@
+meta {
+  name: Analyze job requirements - job not found
+  type: http
+  seq: 2
+  tags: [
+    AI
+  ]
+}
+
+post {
+  url: {{baseUrl}}/jobs/:jobId/analysis
+  body: none
+  auth: inherit
+}
+
+params:query {
+  userId: 1
+  refresh: false
+}
+
+params:path {
+  jobId: 999999
+}
+
+script:pre-request {
+  // bru run does not add the params:query block to the URL (the URL has no query string so that
+  // scripts/bruno-sync.mjs can match it), so the query string is added here, once
+  const url = req.getUrl();
+  if (url.indexOf("?") < 0) {
+    req.setUrl(url + "?userId=1&refresh=false");
+  }
+}
+
+assert {
+  res.status: eq 404
+}
+
+tests {
+  test("an unknown job gives 404 before anything else", function() {
+    expect(res.getStatus()).to.equal(404);
+  });
+}
+
+docs {
+  Error case: the job does not exist, so the request is rejected with 404 (checked before the AI is) and the model is not called.
+}

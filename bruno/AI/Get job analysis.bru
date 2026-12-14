@@ -1,0 +1,65 @@
+meta {
+  name: Get job analysis
+  type: http
+  seq: 4
+  tags: [
+    AI
+  ]
+}
+
+get {
+  url: {{baseUrl}}/jobs/:jobId/analysis
+  body: none
+  auth: inherit
+}
+
+params:query {
+  userId: 1
+}
+
+params:path {
+  jobId: 1
+}
+
+script:pre-request {
+  // bru run does not add the params:query block to the URL (the URL has no query string so that
+  // scripts/bruno-sync.mjs can match it), so the query string is added here, once
+  const url = req.getUrl();
+  if (url.indexOf("?") < 0) {
+    req.setUrl(url + "?userId=1");
+  }
+}
+
+assert {
+  res.status: in [200, 404]
+}
+
+tests {
+  // 404 when the job or the user does not exist, or when the job was not analysed yet
+  test("returns the saved analysis (200) or 404", function() {
+    expect([200, 404]).to.include(res.getStatus());
+  });
+
+  test("when found, it comes from the saved list (cached) and has the counts", function() {
+    if (res.getStatus() !== 200) {
+      return;
+    }
+    const body = res.getBody();
+    expect(body.cached).to.equal(true);
+    expect(body.requirements).to.be.an("array");
+    expect(body.counts.have + body.counts.missing + body.counts.unknown).to.equal(body.requirements.length);
+  });
+
+  test("a 404 has a detail in Portuguese when the job was not analysed yet", function() {
+    if (res.getStatus() !== 404 || !res.getBody().detail) {
+      return;
+    }
+    expect(res.getBody().detail).to.be.a("string");
+  });
+}
+
+docs {
+  Returns the saved analysis of the job compared with the skills of the user (see "Analyze job requirements"), without
+  calling the model, so it works even with the AI off.
+  Errors: 404 job or user not found, or the job was not analysed yet (the message says to use the POST API).
+}

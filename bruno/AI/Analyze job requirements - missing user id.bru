@@ -1,0 +1,32 @@
+meta {
+  name: Analyze job requirements - missing user id
+  type: http
+  seq: 3
+  tags: [
+    AI
+  ]
+}
+
+post {
+  url: {{baseUrl}}/jobs/:jobId/analysis
+  body: none
+  auth: inherit
+}
+
+params:path {
+  jobId: 1
+}
+
+assert {
+  res.status: eq 400
+}
+
+tests {
+  test("the userId query parameter is required", function() {
+    expect(res.getStatus()).to.equal(400);
+  });
+}
+
+docs {
+  Error case: userId is required (the comparison is made for one user), so a request without it is rejected with 400.
+}

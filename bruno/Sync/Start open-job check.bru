@@ -1,0 +1,55 @@
+meta {
+  name: Start open-job check
+  type: http
+  seq: 6
+  tags: [
+    Sync
+  ]
+}
+
+post {
+  url: {{baseUrl}}/sync/verify
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: lt 500
+}
+
+tests {
+  // Every source is off by default, so a fresh app answers 409. Turn Meu Padrinho on in the configuration to get 202.
+  test("returns 202 when a source that can be checked is enabled or 409 when none is", function() {
+    expect([202, 409]).to.include(res.getStatus());
+  });
+
+  test("when started, answers right away with one RUNNING run per source", function() {
+    if (res.getStatus() !== 202) {
+      return;
+    }
+    const body = res.getBody();
+    expect(body.runs).to.be.an("array");
+    expect(body.runs.length).to.be.at.least(1);
+    body.runs.forEach(function(run) {
+      expect(run.id).to.be.a("number");
+      expect(run.status).to.equal("RUNNING");
+      expect(run.finishedAt).to.equal(null);
+    });
+    expect(body.disabledSources).to.be.an("array");
+  });
+}
+
+docs {
+  Starts, in the background, a check of whether jobs are still open and answers right away (202) with one run per source, all
+  RUNNING. Follow them with "Get sync run by id"; the message of the run starts with "Open-job check".
+  It asks the source about the active jobs somebody saved, applied to or is interviewing for (SAVED, APPLIED, INTERVIEW) and
+  about the recent jobs (sync.verify.recent-days, 14 by default) that match some profile, at most sync.max-verifications-per-run
+  (50) per source. A job the source says is closed becomes inactive (deactivatedCount of the run). A job that cannot be read is
+  counted as failed and the check goes on.
+  Only Meu Padrinho can be checked; Himalayas, API BR and ITJobs.pt have no way to ask about one job, so they are not asked.
+  The body is optional: { "source": "MEU_PADRINHO" } limits the check to one source. Disabled sources are skipped and listed in
+  disabledSources. The daily schedule (sync.schedule.enabled, off by default) runs the sync and then this check.
+  Only one sync or check runs at a time.
+  Errors: 400 for an invalid source; 409 if a sync or check is already running, if the source asked for is disabled or cannot
+  be checked, or if no enabled source can be checked (the default: sources are off until someone turns them on).
+}

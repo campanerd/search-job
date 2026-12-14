@@ -1,12 +1,15 @@
 package br.com.searchjob.sync.service;
 
 import br.com.searchjob.job.model.Job;
+import br.com.searchjob.job.repository.JobQuery;
 import br.com.searchjob.job.repository.JobRepository;
+import br.com.searchjob.sync.JobDetails;
 import br.com.searchjob.sync.JobFilter;
 import br.com.searchjob.sync.JobSearchResult;
 import br.com.searchjob.sync.JobSource;
 import br.com.searchjob.sync.JobSourceDisabledException;
 import br.com.searchjob.sync.JobSourceException;
+import br.com.searchjob.sync.JobSourceRateLimitedException;
 import br.com.searchjob.sync.SearchKeys;
 import br.com.searchjob.sync.SyncProperties;
 import br.com.searchjob.sync.enums.SyncStatus;
@@ -17,6 +20,7 @@ import br.com.searchjob.sync.repository.SyncRunRepository;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 
 import java.time.Clock;
@@ -61,6 +65,7 @@ public class SyncWorker {
 		String failure = null;
 		try {
 			execute(source, filters, counters);
+			fetchDetails(source, counters);
 		}
 		catch (JobSourceDisabledException ex) {
 			failure = "Source is disabled: " + ex.getMessage();
@@ -93,6 +98,45 @@ public class SyncWorker {
 			counters.searches++;
 			process(source, result, counters);
 			recordSearch(entry.getKey());
+		}
+	}
+
+	/**
+	 * Fetches the detail and technologies of active jobs of the source that have no
+	 * description yet, newest first, up to {@code sync.max-details-per-run}. Calls go one
+	 * at a time (the source keeps its own interval). A detail that fails is counted and
+	 * the loop goes on; a rate limit that did not go away stops it (more calls only make
+	 * the limit last longer). No transaction is open during the calls.
+	 */
+	private void fetchDetails(JobSource source, Counters counters) {
+		if (!source.supportsDetails()) {
+			return;
+		}
+		int limit = this.properties.maxDetailsPerRun();
+		// One more than the limit, only to know whether some job stays for the next run
+		List<Job> pending = this.jobRepository.findBySourceAndActiveTrueAndDescriptionIsNull(source.source(),
+				PageRequest.of(0, limit + 1, JobQuery.PUBLISHED_NEWEST_FIRST));
+		counters.detailsLimitReached = pending.size() > limit;
+		for (Job job : pending.subList(0, Math.min(limit, pending.size()))) {
+			try {
+				Optional<JobDetails> details = source.fetchDetails(job);
+				if (details.isPresent() && this.writer.applyDetails(job.getId(), details.get())) {
+					counters.detailsFetched++;
+				}
+			}
+			catch (JobSourceDisabledException ex) {
+				throw ex;
+			}
+			catch (JobSourceRateLimitedException ex) {
+				counters.detailsFailed++;
+				counters.detailsRateLimited = true;
+				log.warn("Details stopped: {}", ex.getMessage());
+				return;
+			}
+			catch (RuntimeException ex) {
+				counters.detailsFailed++;
+				log.warn("Could not fetch the detail of job {}: {}", job.getId(), ex.toString());
+			}
 		}
 	}
 
@@ -161,6 +205,19 @@ public class SyncWorker {
 			parts.add("Search limit reached (" + this.properties.maxSearchesPerRun() + "), " + counters.skippedSearches
 					+ " search(es) skipped");
 		}
+		if (counters.detailsAttempted()) {
+			parts.add("Details fetched: " + counters.detailsFetched);
+		}
+		if (counters.detailsFailed > 0) {
+			parts.add("Details failed: " + counters.detailsFailed);
+		}
+		if (counters.detailsRateLimited) {
+			parts.add("Details stopped: the source is rate limiting");
+		}
+		if (counters.detailsLimitReached) {
+			parts.add("Details limit reached (" + this.properties.maxDetailsPerRun()
+					+ "), the rest waits for the next run");
+		}
 		if (counters.overflowSearches > 0) {
 			parts.add("Overflow in " + counters.overflowSearches
 					+ " search(es): every job of a full page was new, so older jobs may have been left behind");
@@ -185,6 +242,18 @@ public class SyncWorker {
 		int updated;
 
 		int deactivated;
+
+		int detailsFetched;
+
+		int detailsFailed;
+
+		boolean detailsRateLimited;
+
+		boolean detailsLimitReached;
+
+		boolean detailsAttempted() {
+			return this.detailsFetched > 0 || this.detailsFailed > 0 || this.detailsLimitReached;
+		}
 
 	}
 

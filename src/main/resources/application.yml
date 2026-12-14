@@ -49,3 +49,11 @@ sync.api-br.request-timeout: 20s
 # sync.api-br.exclude-repositories:
 # ITJobs.pt: desligado por padrao (sync.itjobs.enabled=false). A chave vem so da variavel de ambiente ITJOBS_API_KEY
 sync.itjobs.api-key: "${ITJOBS_API_KEY:}"
+# Detalhe das vagas, verificacao de vagas abertas e agendamento diario (tudo opcional; estes sao os padroes).
+# O agendamento so liga com sync.schedule.enabled=true; cron de 6 campos (segundo minuto hora dia mes semana).
+sync.max-details-per-run: 30
+sync.max-verifications-per-run: 50
+sync.verify.recent-days: 14
+sync.schedule.enabled: false
+sync.schedule.cron: "0 0 7 * * *"
+# sync.schedule.zone: America/Sao_Paulo

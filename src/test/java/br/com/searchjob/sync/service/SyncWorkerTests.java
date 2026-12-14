@@ -133,7 +133,9 @@ class SyncWorkerTests {
 
 	private SyncWorker worker(int maxSearches) {
 		return new SyncWorker(this.runRepository, this.searchRepository, this.jobRepository, this.writer,
-				new SyncProperties(maxSearches, Duration.ofMinutes(30)), this.clock);
+				new SyncProperties(maxSearches, Duration.ofMinutes(30), 30, 50, new SyncProperties.Verify(14),
+						new SyncProperties.Schedule(false, "0 0 7 * * *", "")),
+				this.clock);
 	}
 
 	private SyncRun newRun() {

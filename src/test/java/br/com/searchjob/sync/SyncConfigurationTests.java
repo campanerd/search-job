@@ -19,7 +19,7 @@ class SyncConfigurationTests {
 	private MeuPadrinhoProperties properties;
 
 	@Autowired
-	private JobSource jobSource;
+	private MeuPadrinhoJobSource jobSource;
 
 	@Test
 	void propertiesHaveDefaultsWithoutAnythingInApplicationYml() {

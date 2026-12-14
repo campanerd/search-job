@@ -144,6 +144,81 @@ class UserControllerTests {
 		this.mockMvc.perform(delete("/users/999")).andExpect(status().isNotFound());
 	}
 
+	// about: texto livre opcional, até 4000 caracteres
+	@Test
+	void createsUserWithAboutAndTrimsIt() throws Exception {
+		this.mockMvc
+			.perform(post("/users").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"Ana\",\"about\":\"  Estagio em Java e Docker  \"}"))
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.about").value("Estagio em Java e Docker"));
+	}
+
+	@Test
+	void requestsWithoutAboutKeepWorkingAndTheAboutIsNull() throws Exception {
+		long id = createUser("Ana");
+
+		this.mockMvc.perform(get("/users/" + id)).andExpect(status().isOk()).andExpect(jsonPath("$.about").isEmpty());
+	}
+
+	@Test
+	void turnsBlankAboutIntoNullOnCreate() throws Exception {
+		this.mockMvc
+			.perform(post("/users").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"Ana\",\"about\":\"   \"}"))
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.about").isEmpty());
+	}
+
+	@Test
+	void updatesAboutAndKeepsItWhenTheUpdateDoesNotSendIt() throws Exception {
+		long id = createUser("Ana");
+
+		this.mockMvc
+			.perform(put("/users/" + id).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"Ana\",\"about\":\"Projeto de faculdade\"}"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.about").value("Projeto de faculdade"));
+
+		this.mockMvc
+			.perform(put("/users/" + id).contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Ana Lima\"}"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.name").value("Ana Lima"))
+			.andExpect(jsonPath("$.about").value("Projeto de faculdade"));
+		this.mockMvc.perform(get("/users/" + id)).andExpect(jsonPath("$.about").value("Projeto de faculdade"));
+	}
+
+	@Test
+	void aBlankAboutOnUpdateClearsIt() throws Exception {
+		long id = createUser("Ana");
+		this.mockMvc
+			.perform(put("/users/" + id).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"Ana\",\"about\":\"Algo\"}"))
+			.andExpect(status().isOk());
+
+		this.mockMvc
+			.perform(put("/users/" + id).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"Ana\",\"about\":\"  \"}"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.about").isEmpty());
+		this.mockMvc.perform(get("/users/" + id)).andExpect(jsonPath("$.about").isEmpty());
+	}
+
+	@Test
+	void acceptsAboutWithExactlyTheLimitAndRejectsLonger() throws Exception {
+		long id = createUser("Ana");
+
+		this.mockMvc
+			.perform(put("/users/" + id).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"Ana\",\"about\":\"" + "a".repeat(4000) + "\"}"))
+			.andExpect(status().isOk());
+		String tooLong = "{\"name\":\"Bia\",\"about\":\"" + "a".repeat(4001) + "\"}";
+		this.mockMvc.perform(post("/users").contentType(MediaType.APPLICATION_JSON).content(tooLong))
+			.andExpect(status().isBadRequest());
+		this.mockMvc.perform(put("/users/" + id).contentType(MediaType.APPLICATION_JSON).content(tooLong))
+			.andExpect(status().isBadRequest());
+	}
+
 	private long createUser(String name) throws Exception {
 		String body = this.mockMvc
 			.perform(post("/users").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"" + name + "\"}"))

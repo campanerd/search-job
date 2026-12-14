@@ -9,13 +9,15 @@ public record UserResponse(
 
 		Long id,
 		String name,
+		String about,
 		LocalDateTime createdAt,
 		LocalDateTime updatedAt
 
 ) {
 
 	public static UserResponse from(User user) {
-		return new UserResponse(user.getId(), user.getName(), user.getCreatedAt(), user.getUpdatedAt());
+		return new UserResponse(user.getId(), user.getName(), user.getAbout(), user.getCreatedAt(),
+				user.getUpdatedAt());
 	}
 
 }

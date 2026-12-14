@@ -1,0 +1,62 @@
+meta {
+  name: Replace user skills
+  type: http
+  seq: 7
+  tags: [
+    Users
+  ]
+}
+
+put {
+  url: {{baseUrl}}/users/:userId/skills
+  body: json
+  auth: inherit
+}
+
+params:path {
+  userId: 1
+}
+
+body:json {
+  [
+    {
+      "name": "Java",
+      "level": "INTERMEDIATE"
+    },
+    {
+      "name": "Spring",
+      "level": "BASIC"
+    },
+    {
+      "name": "Docker",
+      "level": "STUDYING"
+    }
+  ]
+}
+
+assert {
+  res.status: eq 200
+}
+
+tests {
+  test("returns the saved list ordered by name", function() {
+    const body = res.getBody();
+    expect(body).to.have.length(3);
+    expect(body.map(function(skill) { return skill.name; })).to.eql(["Docker", "Java", "Spring"]);
+  });
+
+  test("keeps the level of each skill", function() {
+    const body = res.getBody();
+    expect(body[0].level).to.equal("STUDYING");
+    expect(body[1].level).to.equal("INTERMEDIATE");
+    expect(body[2].level).to.equal("BASIC");
+  });
+}
+
+docs {
+  Replaces the whole list of skills of the user: the body is the complete list and an empty list clears it.
+  Each item has name (required, up to 100 characters) and level (required: STUDYING, BASIC, INTERMEDIATE or ADVANCED).
+  A technology is found by name (case-insensitive) or created if it does not exist yet. At most 200 items.
+  Errors: 400 for blank or too long name, missing or invalid level, a technology repeated in the list or more than 200 items;
+  404 if the user does not exist.
+}

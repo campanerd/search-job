@@ -1,0 +1,41 @@
+meta {
+  name: Replace user skills - invalid level
+  type: http
+  seq: 9
+  tags: [
+    Users
+  ]
+}
+
+put {
+  url: {{baseUrl}}/users/:userId/skills
+  body: json
+  auth: inherit
+}
+
+params:path {
+  userId: 1
+}
+
+body:json {
+  [
+    {
+      "name": "Java",
+      "level": "GURU"
+    }
+  ]
+}
+
+assert {
+  res.status: eq 400
+}
+
+tests {
+  test("a level outside STUDYING, BASIC, INTERMEDIATE and ADVANCED is rejected", function() {
+    expect(res.getStatus()).to.equal(400);
+  });
+}
+
+docs {
+  Error case: the level is not one of STUDYING, BASIC, INTERMEDIATE or ADVANCED, so the request is rejected with 400.
+}

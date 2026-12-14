@@ -1,0 +1,41 @@
+meta {
+  name: Replace user skills - user not found
+  type: http
+  seq: 10
+  tags: [
+    Users
+  ]
+}
+
+put {
+  url: {{baseUrl}}/users/:userId/skills
+  body: json
+  auth: inherit
+}
+
+params:path {
+  userId: 999999
+}
+
+body:json {
+  [
+    {
+      "name": "Java",
+      "level": "BASIC"
+    }
+  ]
+}
+
+assert {
+  res.status: eq 404
+}
+
+tests {
+  test("an unknown user gives 404", function() {
+    expect(res.getStatus()).to.equal(404);
+  });
+}
+
+docs {
+  Error case: the user does not exist, so the request is rejected with 404 and nothing is created.
+}

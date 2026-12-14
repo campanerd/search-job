@@ -27,6 +27,7 @@ class AiPropertiesTests {
 		assertThat(properties.apiKey()).isEmpty();
 		assertThat(properties.maxRequestsPerDay()).isEqualTo(200);
 		assertThat(properties.maxInputChars()).isEqualTo(12000);
+		assertThat(properties.maxAnswersPerJob()).isEqualTo(20);
 		assertThat(properties.timeout()).isEqualTo(Duration.ofSeconds(60));
 	}
 
@@ -50,6 +51,8 @@ class AiPropertiesTests {
 		assertThatThrownBy(() -> bind(Map.of("ai.max-requests-per-day", "0")))
 			.hasRootCauseInstanceOf(IllegalArgumentException.class);
 		assertThatThrownBy(() -> bind(Map.of("ai.max-input-chars", "10")))
+			.hasRootCauseInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> bind(Map.of("ai.max-answers-per-job", "0")))
 			.hasRootCauseInstanceOf(IllegalArgumentException.class);
 		assertThatThrownBy(() -> bind(Map.of("ai.timeout", "0s")))
 			.hasRootCauseInstanceOf(IllegalArgumentException.class);

@@ -2,8 +2,10 @@ package br.com.searchjob.user.repository;
 
 import br.com.searchjob.jobapplication.repository.JobApplicationRepository;
 import br.com.searchjob.profile.repository.ProfileRepository;
+import br.com.searchjob.user.UserDeletedEvent;
 import br.com.searchjob.user.model.User;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +24,8 @@ public class UserCommand {
 	private final JobApplicationRepository jobApplicationRepository;
 
 	private final UserSkillRepository userSkillRepository;
+
+	private final ApplicationEventPublisher events;
 
 	@Transactional
 	public User createUser(String name, String about) {
@@ -59,6 +63,9 @@ public class UserCommand {
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "User " + id + " still has applications");
 		}
 		this.userSkillRepository.deleteByUserId(id);
+		// other domains that keep data of the user (the AI answers) clean it in this same
+		// transaction
+		this.events.publishEvent(new UserDeletedEvent(id));
 		this.repository.delete(user);
 	}
 

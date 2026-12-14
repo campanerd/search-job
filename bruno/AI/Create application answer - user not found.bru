@@ -1,0 +1,40 @@
+meta {
+  name: Create application answer - user not found
+  type: http
+  seq: 10
+  tags: [
+    AI
+  ]
+}
+
+post {
+  url: {{baseUrl}}/users/:userId/jobs/:jobId/answers
+  body: json
+  auth: inherit
+}
+
+params:path {
+  userId: 999999
+  jobId: 1
+}
+
+body:json {
+  {
+    "question": "Tell us about yourself",
+    "onlyDeclared": false
+  }
+}
+
+assert {
+  res.status: eq 404
+}
+
+tests {
+  test("an unknown user gives 404 (even with the AI off)", function() {
+    expect(res.getStatus()).to.equal(404);
+  });
+}
+
+docs {
+  Error case: the user does not exist, so the request is rejected with 404 and nothing is created.
+}

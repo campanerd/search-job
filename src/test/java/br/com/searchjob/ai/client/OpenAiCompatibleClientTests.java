@@ -134,7 +134,7 @@ class OpenAiCompatibleClientTests {
 	}
 
 	private AiProperties properties(boolean enabled, String key, Duration timeout, Duration retryMaxWait) {
-		return new AiProperties(enabled, baseUrl(), "test-model", key, 200, timeout, 12000, 1234, retryMaxWait);
+		return new AiProperties(enabled, baseUrl(), "test-model", key, 200, timeout, 12000, 1234, 20, retryMaxWait);
 	}
 
 	private OpenAiCompatibleClient client() {
@@ -196,7 +196,7 @@ class OpenAiCompatibleClientTests {
 	void aBaseUrlWithATrailingSlashWorks() {
 		this.replies.add(Reply.ok());
 
-		client(new AiProperties(true, baseUrl() + "/", "m", KEY, 200, Duration.ofSeconds(5), 12000, 100,
+		client(new AiProperties(true, baseUrl() + "/", "m", KEY, 200, Duration.ofSeconds(5), 12000, 100, 20,
 				Duration.ofSeconds(10)))
 			.complete(REQUEST);
 
@@ -346,7 +346,7 @@ class OpenAiCompatibleClientTests {
 	@Test
 	void aProviderThatCannotBeReachedBecomes502() {
 		AiProperties unreachable = new AiProperties(true, "http://127.0.0.1:1/v1", "m", KEY, 200, Duration.ofSeconds(2),
-				12000, 100, Duration.ofSeconds(10));
+				12000, 100, 20, Duration.ofSeconds(10));
 
 		assertThatThrownBy(() -> client(unreachable).complete(REQUEST)).isInstanceOfSatisfying(AiException.class,
 				(ex) -> {

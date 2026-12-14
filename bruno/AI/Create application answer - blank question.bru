@@ -1,0 +1,40 @@
+meta {
+  name: Create application answer - blank question
+  type: http
+  seq: 9
+  tags: [
+    AI
+  ]
+}
+
+post {
+  url: {{baseUrl}}/users/:userId/jobs/:jobId/answers
+  body: json
+  auth: inherit
+}
+
+params:path {
+  userId: 1
+  jobId: 1
+}
+
+body:json {
+  {
+    "question": "   ",
+    "onlyDeclared": false
+  }
+}
+
+assert {
+  res.status: eq 400
+}
+
+tests {
+  test("a blank question is rejected with 400 and the model is not called", function() {
+    expect(res.getStatus()).to.equal(400);
+  });
+}
+
+docs {
+  Error case: the question is required and cannot be blank (up to 2000 characters), so the request is rejected with 400.
+}

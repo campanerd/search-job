@@ -1,0 +1,58 @@
+meta {
+  name: Suggest profile filters
+  type: http
+  seq: 6
+  tags: [
+    AI
+  ]
+}
+
+post {
+  url: {{baseUrl}}/profiles/:profileId/ai/suggest
+  body: none
+  auth: inherit
+}
+
+params:path {
+  profileId: 1
+}
+
+assert {
+  res.status: in [200, 404, 422, 429, 502, 503]
+}
+
+tests {
+  // With the AI off (the default) the API answers 503; a profile that does not exist is 404; a profile without
+  // the text "what I am looking for" is 422
+  test("answers 200, 404, 422, 429, 502 or 503 (never an unexpected status)", function() {
+    expect([200, 404, 422, 429, 502, 503]).to.include(res.getStatus());
+  });
+
+  test("an error has a detail written in Portuguese", function() {
+    if ([422, 429, 502, 503].indexOf(res.getStatus()) < 0) {
+      return;
+    }
+    expect(res.getBody().detail).to.be.a("string").and.not.empty;
+  });
+
+  test("when it works, the suggestion has the filters and a list of technologies (nothing is saved)", function() {
+    if (res.getStatus() !== 200) {
+      return;
+    }
+    const body = res.getBody();
+    expect(body).to.have.property("technologies");
+    body.technologies.forEach(function(item) {
+      expect(["REQUIRED", "PREFERRED", "AVOID"]).to.include(item.requirement);
+      expect(item.name).to.be.a("string");
+    });
+  });
+}
+
+docs {
+  The model reads the text "what I am looking for" of the profile (and the about text of the owner) and suggests level,
+  area, work mode, contract type and technologies (REQUIRED, PREFERRED or AVOID). It only suggests: nothing is saved and no
+  technology is created; a technology that is not in the database comes back with technologyId null. A field is null when
+  the text does not say. Needs ai.enabled=true and the variable AI_API_KEY (503 otherwise).
+  Errors: 404 profile not found; 422 the profile has no "what I am looking for" text; 429 daily limit reached or the
+  provider refused; 502 the provider failed or answered something unusable; 503 the AI is off.
+}

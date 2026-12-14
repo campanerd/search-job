@@ -1,0 +1,32 @@
+meta {
+  name: Suggest profile filters - profile not found
+  type: http
+  seq: 7
+  tags: [
+    AI
+  ]
+}
+
+post {
+  url: {{baseUrl}}/profiles/:profileId/ai/suggest
+  body: none
+  auth: inherit
+}
+
+params:path {
+  profileId: 999999
+}
+
+assert {
+  res.status: eq 404
+}
+
+tests {
+  test("an unknown profile gives 404 before anything else", function() {
+    expect(res.getStatus()).to.equal(404);
+  });
+}
+
+docs {
+  Error case: the profile does not exist, so the request is rejected with 404 (even with the AI off).
+}

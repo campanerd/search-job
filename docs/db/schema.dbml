@@ -177,6 +177,20 @@ Table job_analysis {
   created_at timestamp [not null]
 }
 
+Table application_answer {
+  id integer [pk, increment]
+  user_id integer [not null, ref: > app_user.id]
+  job_id integer [not null, ref: > job.id]
+  question text [not null, note: 'question of the company form, up to 2000 characters']
+  answer text [not null, note: 'draft written by the AI']
+  undeclared_claims text [not null, note: 'JSON list of texts: what the draft says that the user did not declare (skills, profile technologies, about text)']
+  created_at timestamp [not null]
+
+  indexes {
+    (user_id, job_id)
+  }
+}
+
 Table job_application {
   user_id integer [not null, ref: > app_user.id]
   job_id integer [not null, ref: > job.id]

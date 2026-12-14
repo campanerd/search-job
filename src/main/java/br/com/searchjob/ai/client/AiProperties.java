@@ -22,6 +22,7 @@ import java.time.Duration;
  * one request
  * @param maxOutputTokens most tokens the provider may generate (reasoning models spend
  * part of it thinking, so keep it generous)
+ * @param maxAnswersPerJob most saved answer drafts of one user for one job
  * @param retryMaxWait longest wait accepted before the single retry after a 429 or 5xx of
  * the provider; if it asks for more, the call fails right away
  */
@@ -31,7 +32,7 @@ public record AiProperties(@DefaultValue("false") boolean enabled,
 		@DefaultValue("openai/gpt-oss-120b") String model, @DefaultValue("") String apiKey,
 		@DefaultValue("200") int maxRequestsPerDay, @DefaultValue("60s") Duration timeout,
 		@DefaultValue("12000") int maxInputChars, @DefaultValue("4000") int maxOutputTokens,
-		@DefaultValue("10s") Duration retryMaxWait) {
+		@DefaultValue("20") int maxAnswersPerJob, @DefaultValue("10s") Duration retryMaxWait) {
 
 	public AiProperties {
 		if (maxRequestsPerDay < 1) {
@@ -42,6 +43,9 @@ public record AiProperties(@DefaultValue("false") boolean enabled,
 		}
 		if (maxOutputTokens < 1) {
 			throw new IllegalArgumentException("ai.max-output-tokens must be at least 1");
+		}
+		if (maxAnswersPerJob < 1) {
+			throw new IllegalArgumentException("ai.max-answers-per-job must be at least 1");
 		}
 		if (timeout == null || timeout.isZero() || timeout.isNegative()) {
 			throw new IllegalArgumentException("ai.timeout must be positive");
@@ -64,7 +68,8 @@ public record AiProperties(@DefaultValue("false") boolean enabled,
 		return "AiProperties[enabled=" + this.enabled + ", baseUrl=" + this.baseUrl + ", model=" + this.model
 				+ ", apiKey=" + (this.apiKey.isBlank() ? "<empty>" : "<hidden>") + ", maxRequestsPerDay="
 				+ this.maxRequestsPerDay + ", timeout=" + this.timeout + ", maxInputChars=" + this.maxInputChars
-				+ ", maxOutputTokens=" + this.maxOutputTokens + ", retryMaxWait=" + this.retryMaxWait + "]";
+				+ ", maxOutputTokens=" + this.maxOutputTokens + ", maxAnswersPerJob=" + this.maxAnswersPerJob
+				+ ", retryMaxWait=" + this.retryMaxWait + "]";
 	}
 
 }

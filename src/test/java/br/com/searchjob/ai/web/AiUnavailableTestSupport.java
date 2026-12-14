@@ -3,6 +3,7 @@ package br.com.searchjob.ai.web;
 import br.com.searchjob.ai.model.JobAnalysis;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDateTime;
@@ -25,8 +26,9 @@ abstract class AiUnavailableTestSupport extends AiControllerTestSupport {
 	private MockMvc mockMvc;
 
 	@Test
-	void analyzeAnswers503InPortugueseAndNeverCallsTheModel() throws Exception {
+	void everyAiApiAnswers503InPortugueseAndNeverCallsTheModel() throws Exception {
 		long userId = createUser("Davi", "Sobre mim");
+		long profileId = createProfile(userId, "Backend", "Quero backend");
 		long jobId = createJob("ext-1", "Java Developer", "Java e SQL");
 
 		this.mockMvc.perform(post("/jobs/" + jobId + "/analysis?userId=" + userId))
@@ -35,9 +37,18 @@ abstract class AiUnavailableTestSupport extends AiControllerTestSupport {
 			.andExpect(jsonPath("$.title").value("Service Unavailable"))
 			.andExpect(jsonPath("$.detail").value(containsString("A IA está desligada")))
 			.andExpect(jsonPath("$.detail").value(containsString("AI_API_KEY")));
+		this.mockMvc.perform(post("/profiles/" + profileId + "/ai/suggest"))
+			.andExpect(status().isServiceUnavailable())
+			.andExpect(jsonPath("$.detail").value(containsString("A IA está desligada")));
+		this.mockMvc
+			.perform(post("/users/" + userId + "/jobs/" + jobId + "/answers").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"question\": \"Por quê?\"}"))
+			.andExpect(status().isServiceUnavailable())
+			.andExpect(jsonPath("$.detail").value(containsString("A IA está desligada")));
 
 		assertThat(this.fakeAi.requests()).isEmpty();
 		assertThat(this.analysisRepository.count()).isZero();
+		assertThat(this.answerRepository.count()).isZero();
 	}
 
 	@Test
@@ -49,6 +60,8 @@ abstract class AiUnavailableTestSupport extends AiControllerTestSupport {
 
 		this.mockMvc.perform(get("/users/" + userId)).andExpect(status().isOk());
 		this.mockMvc.perform(get("/jobs/" + jobId)).andExpect(status().isOk());
+		// the history of the answers can be read and cleaned with the AI off
+		this.mockMvc.perform(get("/users/" + userId + "/jobs/" + jobId + "/answers")).andExpect(status().isOk());
 		this.mockMvc.perform(get("/jobs/" + jobId + "/analysis?userId=" + userId))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.model").value("model-x"));

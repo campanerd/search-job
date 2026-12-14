@@ -57,3 +57,13 @@ sync.verify.recent-days: 14
 sync.schedule.enabled: false
 sync.schedule.cron: "0 0 7 * * *"
 # sync.schedule.zone: America/Sao_Paulo
+# IA (cliente compativel com a API de chat da OpenAI). Desligada: so o Davi liga (ai.enabled=true).
+# A chave vem SO da variavel de ambiente AI_API_KEY; nunca escreva a chave aqui nem no git.
+ai.enabled: false
+ai.base-url: "https://api.groq.com/openai/v1"
+ai.model: "openai/gpt-oss-120b"
+ai.api-key: "${AI_API_KEY:}"
+ai.max-requests-per-day: 200
+ai.timeout: 60s
+ai.max-input-chars: 12000
+ai.max-output-tokens: 4000

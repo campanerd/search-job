@@ -33,6 +33,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 /**
@@ -116,13 +117,16 @@ public class ApiBrJobSource implements JobSource {
 		Set<String> seen = new HashSet<>();
 		Integer headerTotal = null;
 		int inScope = 0;
+		boolean ended = false;
 		for (int page = 1; page <= this.properties.maxPages(); page++) {
 			HttpResponse<String> response = getPage(page, labels);
 			if (response.statusCode() == 204) {
+				ended = true;
 				break;
 			}
 			JsonNode items = itemsOf(response.body());
 			if (items == null) {
+				ended = true;
 				break;
 			}
 			if (page == 1) {
@@ -146,6 +150,7 @@ public class ApiBrJobSource implements JobSource {
 			Integer totalPages = number(response, "X-total-pages");
 			boolean last = (totalPages != null) ? page >= totalPages : items.size() < this.properties.perPage();
 			if (last) {
+				ended = true;
 				break;
 			}
 		}
@@ -153,7 +158,21 @@ public class ApiBrJobSource implements JobSource {
 		// say
 		// more than we can ever get, so then the total is what was read
 		int total = (!repositoryFilter && headerTotal != null) ? headerTotal : inScope;
-		return new JobSearchResult(jobs, total, technologies);
+		// Without "ended" the ceiling of pages was reached with more issues left
+		return new JobSearchResult(jobs, total, technologies, !ended, List.of());
+	}
+
+	/**
+	 * Only the technologies found in the search term reach the API (as {@code labels}),
+	 * so the filter is reduced to them: levels, areas, work modes and contract types are
+	 * cleared, and the term becomes the canonical names of the technologies, sorted and
+	 * joined with commas. A term with no known technology becomes no term at all, which
+	 * is the same request (every issue), so it is downloaded once and not once per term.
+	 */
+	@Override
+	public JobFilter normalize(JobFilter filter) {
+		Set<String> names = new TreeSet<>(technologiesOf(filter));
+		return new JobFilter(null, null, null, null, names.isEmpty() ? null : String.join(",", names));
 	}
 
 	/**
@@ -162,10 +181,18 @@ public class ApiBrJobSource implements JobSource {
 	 * has no {@code labels} and brings every issue.
 	 */
 	String labelsOf(JobFilter filter) {
-		if (filter.searchTerm() == null) {
+		Set<String> names = technologiesOf(filter);
+		if (names.isEmpty()) {
 			return null;
 		}
+		return names.stream().map(ApiBrJobSource::encode).collect(Collectors.joining(","));
+	}
+
+	private static Set<String> technologiesOf(JobFilter filter) {
 		Set<String> names = new LinkedHashSet<>();
+		if (filter.searchTerm() == null) {
+			return names;
+		}
 		for (String part : filter.searchTerm().split("[,;]")) {
 			String whole = ApiBrLabelTranslator.technologyOf(part);
 			if (whole != null) {
@@ -179,10 +206,7 @@ public class ApiBrJobSource implements JobSource {
 				}
 			}
 		}
-		if (names.isEmpty()) {
-			return null;
-		}
-		return names.stream().map(ApiBrJobSource::encode).collect(Collectors.joining(","));
+		return names;
 	}
 
 	URI buildUri(int page, String labels) {

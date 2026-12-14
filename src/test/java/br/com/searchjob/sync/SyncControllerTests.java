@@ -260,13 +260,13 @@ class SyncControllerTests {
 		assertThat(this.jobTechnologyRepository.count()).isEqualTo(3);
 	}
 
-	// ---- overflow
+	// ---- overflow: the source says the read was cut short and every job read was new
 
 	@Test
-	void fullPageWithOnlyNewJobsMarksOverflowAndWarns() throws Exception {
+	void truncatedReadWithOnlyNewJobsMarksOverflowAndWarns() throws Exception {
 		profile("Backend", Level.JUNIOR);
-		this.source.setPageSize(3);
-		this.source.alwaysRespondWith(new JobSearchResult(List.of(job("A1"), job("A2"), job("A3")), 500));
+		this.source.alwaysRespondWith(
+				new JobSearchResult(List.of(job("A1"), job("A2"), job("A3")), 500, Map.of(), true, List.of()));
 
 		long runId = runId(startSync());
 		this.executor.drain();
@@ -278,11 +278,11 @@ class SyncControllerTests {
 	}
 
 	@Test
-	void fullPageWithAKnownJobIsNotOverflow() throws Exception {
+	void truncatedReadWithAKnownJobIsNotOverflow() throws Exception {
 		profile("Backend", Level.JUNIOR);
 		this.jobRepository.save(job("A2"));
-		this.source.setPageSize(3);
-		this.source.alwaysRespondWith(new JobSearchResult(List.of(job("A1"), job("A2"), job("A3")), 500));
+		this.source.alwaysRespondWith(
+				new JobSearchResult(List.of(job("A1"), job("A2"), job("A3")), 500, Map.of(), true, List.of()));
 
 		long runId = runId(startSync());
 		this.executor.drain();
@@ -291,15 +291,35 @@ class SyncControllerTests {
 	}
 
 	@Test
-	void pageThatIsNotFullIsNotOverflowEvenIfEverythingIsNew() throws Exception {
+	void readThatWasNotCutShortIsNotOverflowEvenIfItIsBiggerThanAPageAndEverythingIsNew() throws Exception {
+		// A source that reads several pages (Himalayas, API BR, ITJobs) returns more than
+		// one
+		// page on the first run, all of it new: that is not overflow when it read
+		// everything
 		profile("Backend", Level.JUNIOR);
 		this.source.setPageSize(3);
-		this.source.alwaysRespondWith(new JobSearchResult(List.of(job("A1"), job("A2")), 2));
+		this.source
+			.alwaysRespondWith(new JobSearchResult(List.of(job("A1"), job("A2"), job("A3"), job("A4"), job("A5")), 5));
 
 		long runId = runId(startSync());
 		this.executor.drain();
 
-		getRun(runId).andExpect(jsonPath("$.overflow").value(false));
+		getRun(runId).andExpect(jsonPath("$.newCount").value(5)).andExpect(jsonPath("$.overflow").value(false));
+	}
+
+	@Test
+	void warningsOfTheSourceGoToTheMessageOfTheRun() throws Exception {
+		profile("Backend", Level.JUNIOR);
+		this.source.alwaysRespondWith(new JobSearchResult(List.of(job("A1")), 1, Map.of(), false,
+				List.of("Himalayas search stopped early at country BR, so some jobs may be missing")));
+
+		long runId = runId(startSync());
+		this.executor.drain();
+
+		getRun(runId).andExpect(jsonPath("$.status").value("SUCCEEDED"))
+			.andExpect(jsonPath("$.overflow").value(false))
+			.andExpect(jsonPath("$.message").value(org.hamcrest.Matchers
+				.containsString("Himalayas search stopped early at country BR, so some jobs may be missing")));
 	}
 
 	// ---- one at a time
@@ -417,6 +437,14 @@ class SyncControllerTests {
 		assertThat(this.runRepository.count()).isZero();
 		assertThat(this.executor.pending()).isZero();
 		assertThat(this.source.calls()).isEmpty();
+	}
+
+	@Test
+	void disabledSourceAskedByNameSaysWhatToTurnOn() throws Exception {
+		startSync("{\"source\":\"ITJOBS\"}").andExpect(status().isConflict())
+			.andExpect(status().reason("Source ITJOBS is disabled; turn on ITJOBS (test hint)"));
+
+		assertThat(this.runRepository.count()).isZero();
 	}
 
 	// ---- what is searched

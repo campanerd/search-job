@@ -114,6 +114,7 @@ public class HimalayasJobSource implements JobSource {
 		}
 		String query = (filter.searchTerm() != null) ? filter.searchTerm() : this.properties.query();
 		Collected collected = new Collected();
+		List<String> warnings = new ArrayList<>();
 		for (String country : countries()) {
 			try {
 				readCountry(country, query, collected);
@@ -123,10 +124,28 @@ public class HimalayasJobSource implements JobSource {
 					throw ex;
 				}
 				log.warn("Himalayas search stopped early for country {}: {}", country, ex.getMessage());
+				// What was read is kept, but the sync has to be told that the rest is
+				// missing
+				warnings.add("Himalayas search stopped early at country " + country + ", so some jobs may be missing");
+				collected.truncated = true;
 				break;
 			}
 		}
-		return new JobSearchResult(new ArrayList<>(collected.jobs.values()), collected.total);
+		return new JobSearchResult(new ArrayList<>(collected.jobs.values()), collected.total, Map.of(),
+				collected.truncated, warnings);
+	}
+
+	/**
+	 * Himalayas lists only remote jobs, does not use level, area or contract type, and
+	 * searches the default query when there is no term. A filter that asks only for work
+	 * modes other than remote gets an empty answer, so the exact modes do not matter
+	 * otherwise: they are cleared when remote is accepted.
+	 */
+	@Override
+	public JobFilter normalize(JobFilter filter) {
+		String term = (filter.searchTerm() != null) ? filter.searchTerm() : this.properties.query();
+		boolean acceptsRemote = filter.workModes().isEmpty() || filter.workModes().contains(WorkMode.REMOTE);
+		return new JobFilter(null, null, acceptsRemote ? null : filter.workModes(), null, term);
 	}
 
 	private List<String> countries() {
@@ -150,6 +169,9 @@ public class HimalayasJobSource implements JobSource {
 
 		int pagesRead;
 
+		/** True when a country stopped at the ceiling of pages with more jobs left. */
+		boolean truncated;
+
 	}
 
 	/**
@@ -160,6 +182,7 @@ public class HimalayasJobSource implements JobSource {
 	private void readCountry(String country, String query, Collected collected) {
 		Integer reportedTotal = null;
 		int itemsRead = 0;
+		boolean ended = false;
 		try {
 			for (int i = 0; i < this.properties.maxPages(); i++) {
 				int page = this.properties.firstPage() + i;
@@ -167,6 +190,7 @@ public class HimalayasJobSource implements JobSource {
 				collected.pagesRead++;
 				JsonNode items = itemsOf(root);
 				if (items == null || items.isEmpty()) {
+					ended = true;
 					break;
 				}
 				Integer total = totalOf(root);
@@ -186,8 +210,13 @@ public class HimalayasJobSource implements JobSource {
 				boolean lastPage = items.size() < this.properties.pageSize();
 				boolean allRead = reportedTotal != null && itemsRead >= reportedTotal;
 				if (lastPage || allRead) {
+					ended = true;
 					break;
 				}
+			}
+			// Ran out of pages the settings allow while the API still had more
+			if (!ended) {
+				collected.truncated = true;
 			}
 		}
 		finally {

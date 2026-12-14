@@ -9,6 +9,7 @@ import br.com.searchjob.profile.enums.WorkMode;
 import br.com.searchjob.sync.JobFilter;
 import br.com.searchjob.sync.JobSearchResult;
 import br.com.searchjob.sync.JobSourceException;
+import br.com.searchjob.sync.SearchKeys;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
@@ -721,6 +722,68 @@ class ApiBrJobSourceTests {
 	@Test
 	void sourceIsApiBr() {
 		assertThat(source().source()).isEqualTo(Source.API_BR);
+	}
+
+	// ---- truncated (overflow)
+
+	@Test
+	void readingThatEndsOnTheLastPageOrAShortPageIsNotTruncated() {
+		this.replies.add(Reply.ok(page(issue(1, "org/repo", "Java"), issue(2, "org/repo", "Java")), "3", "2"));
+		this.replies.add(Reply.ok(page(issue(3, "org/repo", "Java")), "3", "2"));
+
+		assertThat(source(2, 10).fetchLatest(JobFilter.empty()).truncated()).isFalse();
+
+		this.replies.add(Reply.ok(page(issue(4, "org/repo", "Java"))));
+		assertThat(source(2, 10).fetchLatest(JobFilter.empty()).truncated()).isFalse();
+	}
+
+	@Test
+	void stoppingAtMaxPagesWhileTheHeadersAnnounceMoreIsTruncated() {
+		this.replies.add(Reply.ok(page(issue(1, "org/repo", "Java")), "50", "50"));
+		this.replies.add(Reply.ok(page(issue(2, "org/repo", "Java")), "50", "50"));
+
+		JobSearchResult result = source(1, 2).fetchLatest(JobFilter.empty());
+
+		assertThat(result.truncated()).isTrue();
+	}
+
+	// ---- normalize (the same request must share one search)
+
+	@Test
+	void normalizeReducesTheFilterToTheTechnologiesTheApiReceives() {
+		JobFilter filter = new JobFilter(Set.of(Level.JUNIOR), Set.of(Area.BACKEND), Set.of(WorkMode.REMOTE),
+				Set.of(ContractType.CLT), "python, java");
+
+		JobFilter normalized = source().normalize(filter);
+
+		assertThat(normalized).isEqualTo(new JobFilter(null, null, null, null, "Java,Python"));
+		assertThat(source().normalize(normalized)).isEqualTo(normalized);
+		// The same labels are sent to the API before and after normalizing (the API reads
+		// them as "or", so only the order changes)
+		assertThat(source().labelsOf(normalized).split(","))
+			.containsExactlyInAnyOrder(source().labelsOf(filter).split(","));
+	}
+
+	@Test
+	void termsOutsideTheTechnologyTableAllBecomeTheSameSearchOfTheWholeCatalog() {
+		ApiBrJobSource source = source();
+		JobFilter spring = new JobFilter(null, null, null, null, "Spring Boot");
+		JobFilter backend = new JobFilter(Set.of(Level.JUNIOR), null, null, null, "backend");
+		JobFilter none = JobFilter.empty();
+
+		assertThat(source.normalize(spring)).isEqualTo(JobFilter.empty());
+		assertThat(SearchKeys.of(Source.API_BR, source.normalize(spring)))
+			.isEqualTo(SearchKeys.of(Source.API_BR, source.normalize(backend)))
+			.isEqualTo(SearchKeys.of(Source.API_BR, source.normalize(none)));
+	}
+
+	@Test
+	void sameTechnologiesInAnyOrderOrAliasGiveTheSameSearchKey() {
+		ApiBrJobSource source = source();
+
+		assertThat(SearchKeys.of(Source.API_BR, source.normalize(new JobFilter(null, null, null, null, "golang; JS"))))
+			.isEqualTo(SearchKeys.of(Source.API_BR,
+					source.normalize(new JobFilter(Set.of(Level.SENIOR), null, null, null, "javascript go"))));
 	}
 
 }

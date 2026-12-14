@@ -101,7 +101,7 @@ Table job {
   id integer [pk, increment]
   source job_source [not null, note: 'where the job came from; for now only MEU_PADRINHO']
   external_id text [not null, note: 'job id at the source (nano_id at Meu Padrinho)']
-  slug text [note: 'title part of the job page address at the source']
+  slug text [note: 'Meu Padrinho: title part of the job page address; Himalayas: the full address of the job on their site (the link back to it); ITJobs: the slug the source gives (not a link)']
   title text [not null]
   company text
   platform text [note: 'where the job was published (LinkedIn, Gupy...)']

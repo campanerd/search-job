@@ -7,7 +7,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(properties = { "spring.datasource.url=jdbc:sqlite::memory:", "sync.himalayas.enabled=true",
-		"sync.himalayas.countries=PT,BR,ES", "sync.himalayas.api-key=chave-inventada" })
+		"sync.himalayas.countries=PT,BR,ES", "sync.himalayas.api-key=chave-inventada", "sync.schedule.enabled=false" })
 class HimalayasConfigurationOverrideTests {
 
 	@Autowired

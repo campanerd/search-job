@@ -9,6 +9,7 @@ import br.com.searchjob.profile.enums.WorkMode;
 import br.com.searchjob.sync.JobFilter;
 import br.com.searchjob.sync.JobSearchResult;
 import br.com.searchjob.sync.JobSourceException;
+import br.com.searchjob.sync.SearchKeys;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
@@ -544,11 +545,15 @@ class ItJobsJobSourceTests {
 	}
 
 	@Test
-	void errorInTheBodyEvenWithStatus200ThrowsWithTheMessage() {
-		this.replies.add(Reply.ok("{\"error\":{\"message\":\"Invalid api key.\"}}"));
+	void errorInTheBodyEvenWithStatus200ThrowsWithAFixedMessageWithoutTheTextOfTheSource() {
+		// The message of the exception ends in sync_run.message: the text that came from
+		// the
+		// source stays out of it (it goes to the log only)
+		this.replies.add(Reply.ok("{\"error\":{\"message\":\"Invalid api key. Texto do servidor\"}}"));
 
 		assertThatThrownBy(() -> source().fetchLatest(JobFilter.empty())).isInstanceOf(JobSourceException.class)
-			.hasMessage("ITJobs returned an error: Invalid api key.");
+			.hasMessage("ITJobs returned an error (see the application log)")
+			.hasMessageNotContaining("Invalid api key");
 	}
 
 	@Test
@@ -569,12 +574,12 @@ class ItJobsJobSourceTests {
 	}
 
 	@Test
-	void disabledSourceThrowsInPortugueseWithoutAnyRequest() {
+	void disabledSourceThrowsInEnglishWithoutAnyRequest() {
 		ItJobsJobSource source = source(properties(baseUrl(), false, FAKE_KEY, 50, 1, Duration.ZERO, 3,
 				Duration.ofSeconds(30), Duration.ofMinutes(2)));
 
 		assertThatThrownBy(() -> source.fetchLatest(JobFilter.empty())).isInstanceOf(JobSourceException.class)
-			.hasMessage("A fonte ITJobs.pt está desligada (sync.itjobs.enabled=false).");
+			.hasMessage("ITJobs source is disabled (sync.itjobs.enabled=false)");
 
 		assertThat(this.received).isEmpty();
 	}
@@ -586,7 +591,7 @@ class ItJobsJobSourceTests {
 					Duration.ofSeconds(30), Duration.ofMinutes(2)));
 
 			assertThatThrownBy(() -> source.fetchLatest(JobFilter.empty())).isInstanceOf(JobSourceException.class)
-				.hasMessage("A fonte ITJobs.pt está sem chave de API: defina a variável de ambiente ITJOBS_API_KEY.");
+				.hasMessage("ITJobs source has no API key: set the ITJOBS_API_KEY environment variable");
 		}
 
 		assertThat(this.received).isEmpty();
@@ -603,6 +608,70 @@ class ItJobsJobSourceTests {
 				Duration.ofSeconds(30), Duration.ofMinutes(2));
 
 		assertThat(properties.toString()).doesNotContain(FAKE_KEY).contains("apiKey=***");
+	}
+
+	// ---- truncated (overflow): the source says whether it left jobs behind
+
+	@Test
+	void readingEndedByTheTotalIsNotTruncated() {
+		this.replies.add(Reply.ok(page(3, 3, 2)));
+		this.replies.add(Reply.ok(page(3, 1)));
+
+		JobSearchResult result = sourceWithPages(2, 10).fetchLatest(JobFilter.empty());
+
+		assertThat(result.truncated()).isFalse();
+	}
+
+	@Test
+	void readingEndedByAnEmptyPageIsNotTruncated() {
+		this.replies.add(Reply.ok(page(100, 10, 9)));
+		this.replies.add(Reply.ok(page(100)));
+
+		assertThat(sourceWithPages(2, 10).fetchLatest(JobFilter.empty()).truncated()).isFalse();
+	}
+
+	@Test
+	void stoppingAtTheMaximumNumberOfPagesWithMoreJobsLeftIsTruncated() {
+		this.replies.add(Reply.ok(page(100, 10, 9)));
+		this.replies.add(Reply.ok(page(100, 8, 7)));
+
+		JobSearchResult result = sourceWithPages(2, 2).fetchLatest(JobFilter.empty());
+
+		assertThat(result.truncated()).isTrue();
+	}
+
+	// ---- normalize (the same request must share one search)
+
+	@Test
+	void normalizeKeepsOnlyWhatTheApiReceives() {
+		JobFilter filter = new JobFilter(Set.of(Level.JUNIOR), Set.of(Area.BACKEND), Set.of(WorkMode.REMOTE),
+				Set.of(ContractType.PJ), "java");
+
+		JobFilter normalized = source().normalize(filter);
+
+		assertThat(normalized).isEqualTo(new JobFilter(null, null, null, Set.of(ContractType.PJ), "java"));
+		assertThat(source().normalize(normalized)).isEqualTo(normalized);
+	}
+
+	@Test
+	void filtersThatDifferOnlyInIgnoredFieldsGiveTheSameSearchKey() {
+		ItJobsJobSource source = source();
+		JobFilter junior = new JobFilter(Set.of(Level.JUNIOR), null, Set.of(WorkMode.REMOTE), null, "java");
+		JobFilter senior = new JobFilter(Set.of(Level.SENIOR), Set.of(Area.DATA), null, null, "java");
+
+		assertThat(SearchKeys.of(Source.ITJOBS, source.normalize(junior)))
+			.isEqualTo(SearchKeys.of(Source.ITJOBS, source.normalize(senior)));
+	}
+
+	@Test
+	void disabledHintTellsWhatToTurnOn() {
+		ItJobsJobSource off = source(properties(baseUrl(), false, FAKE_KEY, 50, 1, Duration.ZERO, 3,
+				Duration.ofSeconds(30), Duration.ofMinutes(2)));
+		ItJobsJobSource withoutKey = source(properties(baseUrl(), true, null, 50, 1, Duration.ZERO, 3,
+				Duration.ofSeconds(30), Duration.ofMinutes(2)));
+
+		assertThat(off.disabledHint()).contains("sync.itjobs.enabled=true").contains("ITJOBS_API_KEY");
+		assertThat(withoutKey.disabledHint()).contains("ITJOBS_API_KEY").doesNotContain("sync.itjobs.enabled");
 	}
 
 }

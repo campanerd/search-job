@@ -16,11 +16,15 @@ import java.util.function.Function;
  */
 public class FakeJobSource implements JobSource {
 
+	private final Source source;
+
 	private volatile boolean enabled = true;
 
 	private volatile int pageSize = 10;
 
 	private volatile Function<JobFilter, JobSearchResult> handler = (filter) -> JobSearchResult.empty();
+
+	private volatile Function<JobFilter, JobFilter> normalizer = Function.identity();
 
 	private volatile boolean supportsDetails;
 
@@ -40,9 +44,19 @@ public class FakeJobSource implements JobSource {
 
 	private final List<Boolean> transactionOpenDuringCalls = new CopyOnWriteArrayList<>();
 
+	/** A source that stands for Meu Padrinho. */
+	public FakeJobSource() {
+		this(Source.MEU_PADRINHO);
+	}
+
+	/** A source that stands for the given one (for tests with more than one source). */
+	public FakeJobSource(Source source) {
+		this.source = source;
+	}
+
 	@Override
 	public Source source() {
-		return Source.MEU_PADRINHO;
+		return this.source;
 	}
 
 	@Override
@@ -53,6 +67,11 @@ public class FakeJobSource implements JobSource {
 	@Override
 	public int pageSize() {
 		return this.pageSize;
+	}
+
+	@Override
+	public JobFilter normalize(JobFilter filter) {
+		return this.normalizer.apply(filter);
 	}
 
 	@Override
@@ -115,6 +134,7 @@ public class FakeJobSource implements JobSource {
 	public void reset() {
 		this.enabled = true;
 		this.pageSize = 10;
+		this.normalizer = Function.identity();
 		this.handler = (filter) -> JobSearchResult.empty();
 		this.calls.clear();
 		this.transactionOpenDuringCalls.clear();
@@ -133,6 +153,13 @@ public class FakeJobSource implements JobSource {
 
 	public void setPageSize(int pageSize) {
 		this.pageSize = pageSize;
+	}
+
+	/**
+	 * Says how this source reduces a filter to what it understands (default: as it is).
+	 */
+	public void normalizeWith(Function<JobFilter, JobFilter> normalizer) {
+		this.normalizer = normalizer;
 	}
 
 	public void respondWith(Function<JobFilter, JobSearchResult> handler) {

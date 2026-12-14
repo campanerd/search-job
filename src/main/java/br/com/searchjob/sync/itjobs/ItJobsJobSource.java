@@ -99,22 +99,39 @@ public class ItJobsJobSource implements JobSource {
 	}
 
 	@Override
+	public String disabledHint() {
+		return this.properties.enabled() ? "set the ITJOBS_API_KEY environment variable (the source has no API key)"
+				: "set sync.itjobs.enabled=true and the ITJOBS_API_KEY environment variable";
+	}
+
+	/**
+	 * Only the search term and the contract type reach the API; levels, areas and work
+	 * modes are for our side to apply on the saved jobs, so they are cleared.
+	 */
+	@Override
+	public JobFilter normalize(JobFilter filter) {
+		return new JobFilter(null, null, null, filter.contractTypes(), filter.searchTerm());
+	}
+
+	@Override
 	public JobSearchResult fetchLatest(JobFilter filter) {
 		if (!this.properties.enabled()) {
-			throw new JobSourceDisabledException("A fonte ITJobs.pt está desligada (sync.itjobs.enabled=false).");
+			throw new JobSourceDisabledException("ITJobs source is disabled (sync.itjobs.enabled=false)");
 		}
 		if (!this.properties.hasApiKey()) {
 			throw new JobSourceDisabledException(
-					"A fonte ITJobs.pt está sem chave de API: defina a variável de ambiente ITJOBS_API_KEY.");
+					"ITJobs source has no API key: set the ITJOBS_API_KEY environment variable");
 		}
 		URI uri = buildUri(filter);
 		// Jobs can move between pages while we read, so the same id may come twice
 		Map<String, Job> jobs = new LinkedHashMap<>();
 		int read = 0;
 		Integer total = null;
+		boolean ended = false;
 		for (int page = 1; page <= Math.max(1, this.properties.maxPages()); page++) {
 			ItJobsResponse envelope = fetchPage(uri, buildForm(filter, page));
 			if (envelope == null || envelope.results() == null || envelope.results().isEmpty()) {
+				ended = true;
 				break;
 			}
 			if (total == null) {
@@ -130,11 +147,14 @@ public class ItJobsJobSource implements JobSource {
 				jobs.putIfAbsent(item.id().trim(), this.mapper.toJob(item));
 			}
 			if (total != null && read >= total) {
+				ended = true;
 				break;
 			}
 		}
+		// Without "ended" the ceiling of pages was reached with more jobs left
 		// Without "total" the total is the number of items read, before discarding
-		return new JobSearchResult(new ArrayList<>(jobs.values()), (total != null) ? total : read);
+		return new JobSearchResult(new ArrayList<>(jobs.values()), (total != null) ? total : read, Map.of(), !ended,
+				List.of());
 	}
 
 	/**
@@ -317,11 +337,14 @@ public class ItJobsJobSource implements JobSource {
 			throw new JobSourceException("ITJobs answered with an unreadable list", ex);
 		}
 		if (envelope != null && envelope.error() != null) {
+			// The text came from the source and goes to the log only: the message of the
+			// exception ends in sync_run.message, which the screen shows
 			String message = envelope.error().message();
 			if (message != null && message.length() > 200) {
 				message = message.substring(0, 200);
 			}
-			throw new JobSourceException("ITJobs returned an error: " + message);
+			log.warn("ITJobs returned an error: {}", (message != null) ? message.replaceAll("[\\r\\n]+", " ") : null);
+			throw new JobSourceException("ITJobs returned an error (see the application log)");
 		}
 		return envelope;
 	}

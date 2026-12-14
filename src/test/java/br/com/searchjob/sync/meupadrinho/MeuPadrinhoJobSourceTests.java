@@ -593,4 +593,29 @@ class MeuPadrinhoJobSourceTests {
 		assertThat(MeuPadrinhoJobSource.contractValue(ContractType.PJ)).isEqualTo("pj");
 	}
 
+	// ---- truncated (overflow): only the first page is read
+
+	@Test
+	void fullPageIsTruncatedAndShorterPageIsNot() {
+		this.replies.add(Reply.ok(listWith(MeuPadrinhoJobSource.PAGE_SIZE)));
+		this.replies.add(Reply.ok(listWith(MeuPadrinhoJobSource.PAGE_SIZE - 1)));
+		this.replies.add(Reply.status(204));
+
+		assertThat(source().fetchLatest(JobFilter.empty()).truncated()).isTrue();
+		assertThat(source().fetchLatest(JobFilter.empty()).truncated()).isFalse();
+		assertThat(source().fetchLatest(JobFilter.empty()).truncated()).isFalse();
+	}
+
+	/** A list answer with that many invented jobs. */
+	private static String listWith(int count) {
+		StringBuilder items = new StringBuilder();
+		for (int i = 0; i < count; i++) {
+			if (i > 0) {
+				items.append(',');
+			}
+			items.append("{\"titulo_vaga\":\"Vaga ").append(i).append("\",\"nano_id\":\"id").append(i).append("\"}");
+		}
+		return "{\"vagas\":[" + items + "],\"itens_totais\":500}";
+	}
+
 }

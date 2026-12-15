@@ -295,11 +295,30 @@ class DescriptionTechnologyLinkerTests {
 	}
 
 	@Test
-	void limitTagsKeepsEveryTagThatClosesHoweverLongAndDropsOnlyTheOnesThatNeverClose() {
-		assertThat(DescriptionTechnologyLinker.limitTags("<p>Java</p> 3 < 5 <b")).isEqualTo("<p>Java</p> 3   5  b");
-		assertThat(DescriptionTechnologyLinker.limitTags("<a href=\"x\">link</a>")).isEqualTo("<a href=\"x\">link</a>");
-		String longTag = "<a " + "x".repeat(600) + ">";
-		assertThat(DescriptionTechnologyLinker.limitTags(longTag)).isEqualTo(longTag);
+	void manyOpenTagsFollowedByATagThatIsConvertedAreReadFast() {
+		// The tags that become a line break, a list item or nothing (a script that never
+		// closes) were once converted before the other tags were dropped, and took away
+		// the
+		// closing sign the open tags needed: the time grew with the square of the text
+		List<Job> jobs = new ArrayList<>();
+		for (String ending : List.of("<br>", "</p>", "<li>", "<script>", "<style>x")) {
+			jobs.add(saveJob("E" + jobs.size(), "Java " + "<a ".repeat(70_000) + ending, true));
+		}
+
+		assertTimeoutPreemptively(Duration.ofSeconds(20),
+				() -> jobs.forEach((job) -> this.linker.linkJob(job.getId(), false)));
+
+		for (Job job : jobs) {
+			assertThat(linkedNames(job)).containsExactly("Java");
+		}
+	}
+
+	@Test
+	void anAddressDoesNotJoinTheWordsAroundItAndKeepsWhatIsNextToIt() {
+		assertThat(found("React https://x.com Native")).containsExactly("React");
+		assertThat(found("React Native https://x.com")).containsExactlyInAnyOrder("React", "React Native");
+		assertThat(found("Stack:Java,Docker;contato:rh@x.com")).containsExactlyInAnyOrder("Java", "Docker");
+		assertThat(found("(Git) e (www.git.com)")).containsExactly("Git");
 	}
 
 	@Test

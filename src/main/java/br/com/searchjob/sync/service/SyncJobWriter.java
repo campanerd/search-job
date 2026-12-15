@@ -44,11 +44,13 @@ public class SyncJobWriter {
 	 * Saves a job that does not exist yet, with the technologies the source gave. The
 	 * caller checks {@code findBySourceAndExternalId} first (a duplicate key on SQLite is
 	 * a {@code JpaSystemException}, which must not be caught).
+	 * @return the id of the new job
 	 */
 	@Transactional
-	public void saveNew(Job job, List<String> technologyNames) {
+	public Long saveNew(Job job, List<String> technologyNames) {
 		Job saved = this.jobRepository.save(job);
 		linkTechnologies(saved.getId(), technologyNames);
+		return saved.getId();
 	}
 
 	/**

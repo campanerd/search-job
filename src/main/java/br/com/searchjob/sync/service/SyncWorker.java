@@ -52,6 +52,14 @@ public class SyncWorker {
 
 	private static final Logger log = LoggerFactory.getLogger(SyncWorker.class);
 
+	/**
+	 * The pass over the jobs already saved (see {@link #linkPendingDescriptions}): at
+	 * most this many blocks of this many jobs per run.
+	 */
+	static final int PENDING_BLOCK_SIZE = 200;
+
+	static final int PENDING_MAX_BLOCKS = 10;
+
 	private final SyncRunRepository runRepository;
 
 	private final SearchRepository searchRepository;
@@ -59,6 +67,8 @@ public class SyncWorker {
 	private final JobRepository jobRepository;
 
 	private final SyncJobWriter writer;
+
+	private final DescriptionTechnologyLinker linker;
 
 	private final SyncProperties properties;
 
@@ -70,6 +80,7 @@ public class SyncWorker {
 		try {
 			execute(source, filters, counters);
 			fetchDetails(source, counters);
+			linkPendingDescriptions(counters);
 		}
 		catch (JobSourceDisabledException ex) {
 			failure = "Source is disabled: " + ex.getMessage();
@@ -128,6 +139,9 @@ public class SyncWorker {
 				Optional<JobDetails> details = source.fetchDetails(job);
 				if (details.isPresent() && this.writer.applyDetails(job.getId(), details.get())) {
 					counters.detailsFetched++;
+					// The description is new: read it even if an earlier reading marked
+					// the job
+					readDescription(job.getId(), true, counters);
 				}
 			}
 			catch (JobSourceDisabledException ex) {
@@ -176,7 +190,9 @@ public class SyncWorker {
 			List<String> technologies = result.technologies().get(job.getExternalId());
 			Optional<Job> existing = this.jobRepository.findBySourceAndExternalId(job.getSource(), job.getExternalId());
 			if (existing.isPresent()) {
-				boolean deactivated = this.writer.markSeen(existing.get().getId(), now, job.isActive(), technologies);
+				Long existingId = existing.get().getId();
+				boolean deactivated = this.writer.markSeen(existingId, now, job.isActive(), technologies);
+				readDescription(existingId, false, counters);
 				counters.handled.put(job.getExternalId(), false);
 				counters.updated++;
 				if (deactivated) {
@@ -184,7 +200,8 @@ public class SyncWorker {
 				}
 			}
 			else {
-				this.writer.saveNew(job, technologies);
+				Long savedId = this.writer.saveNew(job, technologies);
+				readDescription(savedId, false, counters);
 				counters.handled.put(job.getExternalId(), true);
 				counters.added++;
 				fresh++;
@@ -194,6 +211,34 @@ public class SyncWorker {
 		counters.warnings.addAll(result.warnings());
 		if (result.truncated() && !result.jobs().isEmpty() && fresh == result.jobs().size()) {
 			counters.overflowSearches++;
+		}
+	}
+
+	/**
+	 * Reads the technologies in the description of a job that was just written (a short
+	 * transaction of its own, after the write one; see
+	 * {@link DescriptionTechnologyLinker}). It does nothing if the source brought
+	 * technologies or the job has no description, and a failure is logged, never raised.
+	 */
+	private void readDescription(Long jobId, boolean force, Counters counters) {
+		if (this.linker.linkJob(jobId, force)) {
+			counters.textLinkedJobs++;
+		}
+	}
+
+	/**
+	 * At the end of a run, reads the descriptions of the jobs already saved: active, with
+	 * description, no technology and not yet read (jobs saved before this feature, or
+	 * whose description came by another way). A reading is marked even when it finds
+	 * nothing, so the jobs leave the queue and the pass ends; the cap per run keeps a
+	 * first run on a big database from taking too long (the rest goes in the next runs).
+	 */
+	private void linkPendingDescriptions(Counters counters) {
+		try {
+			counters.textLinkedJobs += this.linker.linkPending(PENDING_BLOCK_SIZE, PENDING_MAX_BLOCKS);
+		}
+		catch (RuntimeException ex) {
+			log.warn("Could not read the descriptions of the saved jobs: {}", ex.toString());
 		}
 	}
 
@@ -249,6 +294,9 @@ public class SyncWorker {
 			parts.add("Details limit reached (" + this.properties.maxDetailsPerRun()
 					+ "), the rest waits for the next run");
 		}
+		if (counters.textLinkedJobs > 0) {
+			parts.add("Technologies read from descriptions: " + counters.textLinkedJobs + " job(s)");
+		}
 		if (counters.overflowSearches > 0) {
 			parts.add("Overflow in " + counters.overflowSearches
 					+ " search(es): every job read was new and the source has more, so older jobs may have been left behind");
@@ -285,6 +333,9 @@ public class SyncWorker {
 		int deactivated;
 
 		int detailsFetched;
+
+		/** Jobs that got technologies from their description (new, known or old ones). */
+		int textLinkedJobs;
 
 		int detailsFailed;
 

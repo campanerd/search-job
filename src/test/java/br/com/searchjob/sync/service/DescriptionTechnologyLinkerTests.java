@@ -122,6 +122,10 @@ class DescriptionTechnologyLinkerTests {
 		assertThat(found("Veja em www.vagas.net/123")).isEmpty();
 		assertThat(found("Acesse https://x.net")).isEmpty();
 		assertThat(found("Contato: rh@empresa.net, ou www.vagas.net.")).isEmpty();
+		// any name inside an address is dropped, not only .NET
+		assertThat(found("Escreva para rh@java.com.br")).isEmpty();
+		assertThat(found("Veja https://dotnet.microsoft.com e WWW.Docker.com")).isEmpty();
+		assertThat(found("Vaga Java. Currículo: rh@empresa.com")).containsExactly("Java");
 		// the address does not hide a real mention in the same text
 		assertThat(found("Vaga .NET 8. Envie para rh@empresa.net")).containsExactly(".NET");
 		assertThat(found("<p>Stack ASP.NET</p><p>rh@empresa.net</p>")).containsExactlyInAnyOrder(".NET", "ASP.NET");
@@ -261,11 +265,11 @@ class DescriptionTechnologyLinkerTests {
 	}
 
 	@Test
-	void aHostileDescriptionOfManyOpenTagsIsReadFastAndDoesNotHoldTheTransaction() {
+	void aHostileDescriptionOfManyOpenTagsIsReadFast() {
 		String openTags = "<a ".repeat(70_000);
 		String openBreaks = "<br ".repeat(55_000);
 		String openScripts = "<script ".repeat(30_000);
-		// closing signs spread out: every opening has one, but farther than a real tag
+		// every opening has a closing sign, but far away: a real tag, dropped whole
 		String farClosing = ("<a " + "x".repeat(600) + ">").repeat(50);
 		Job open = saveJob("H1", "Java " + openTags, true);
 		Job breaks = saveJob("H2", "Docker " + openBreaks, true);
@@ -291,10 +295,22 @@ class DescriptionTechnologyLinkerTests {
 	}
 
 	@Test
-	void limitTagsKeepsRealTagsAndDropsOnlyTheOnesThatNeverClose() {
+	void limitTagsKeepsEveryTagThatClosesHoweverLongAndDropsOnlyTheOnesThatNeverClose() {
 		assertThat(DescriptionTechnologyLinker.limitTags("<p>Java</p> 3 < 5 <b")).isEqualTo("<p>Java</p> 3   5  b");
 		assertThat(DescriptionTechnologyLinker.limitTags("<a href=\"x\">link</a>")).isEqualTo("<a href=\"x\">link</a>");
-		assertThat(DescriptionTechnologyLinker.limitTags("<a " + "x".repeat(600) + ">")).startsWith(" a x");
+		String longTag = "<a " + "x".repeat(600) + ">";
+		assertThat(DescriptionTechnologyLinker.limitTags(longTag)).isEqualTo(longTag);
+	}
+
+	@Test
+	void aLongLinkOrInlineImageIsDroppedWholeAndWhatIsInsideItIsNotAMention() {
+		String longHref = "<a href=\"https://track.example/r?u=" + "x".repeat(700)
+				+ "/python/react/docker/java\">Ver vaga</a>";
+		String image = "<img src=\"data:image/png;base64," + "AAAA".repeat(200) + " python react docker java\">";
+
+		assertThat(found("Vaga de suporte " + longHref)).isEmpty();
+		assertThat(found("Vaga de suporte " + image)).isEmpty();
+		assertThat(found(image + "<p>Stack: Git</p>" + longHref)).containsExactly("Git");
 	}
 
 	@Test

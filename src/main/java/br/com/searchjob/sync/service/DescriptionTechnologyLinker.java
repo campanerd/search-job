@@ -38,14 +38,18 @@ import java.util.Set;
  * <li>Only technologies that already exist in the {@code technology} table are linked;
  * this class never creates one (a text has too many capitalized words that are not
  * technologies).</li>
- * <li>A job is read only if it has a description (not blank) and <b>no</b>
- * {@code job_technology} row: when the source brought technologies, they are the truth
- * and the text is not read.</li>
+ * <li>A job is read only if it is <b>active</b>, has a description (not empty) and
+ * <b>no</b> {@code job_technology} row: when the source brought technologies, they are
+ * the truth and the text is not read. An inactive job is never read, neither by the hook
+ * after a write (a sync that has just closed it) nor by the pass, so both behave the
+ * same; if it opens again, the next sync reads it.</li>
  * <li>The reading is marked in {@code job_enrichment} (method TEXT), even when nothing
  * was found, and a marked job is not read again. The exception is {@code force}, used
  * when the detail of the job has just written a new description: it reads again and
  * replaces the mark (it still does nothing if the job already has technologies).</li>
- * <li>A job without description is not marked: it is read when the detail arrives.</li>
+ * <li>A job with a null or empty description is not marked: it is read when the detail
+ * arrives. A description with only spaces or only tags is marked with 0 (for the queue it
+ * is a description, and the queue cannot read HTML), so the job leaves the queue.</li>
  * </ul>
  * <p>
  * How a name is found in the text: see {@link NameMatcher#mentions}. The words of the
@@ -58,14 +62,19 @@ import java.util.Set;
  * <ul>
  * <li>A name that starts with a dot (".NET") is looked for with the dot, because without
  * it the word would be a plain "net": ".NET" matches ".NET 8" and "ASP.NET", not "net
- * salary".</li>
+ * salary". An occurrence inside an e-mail or a web address ("rh@empresa.net",
+ * "www.vagas.net", "https://x.net") is ignored: the piece of text without spaces that
+ * holds it has "@", "://" or "www.".</li>
  * <li>{@link #ALIASES}: the few ways of writing a technology that the rule cannot see
- * ("NodeJS", "k8s"). An alias only links when its target already exists in the
- * table.</li>
+ * ("NodeJS", "k8s"). An alias only links when its target already exists in the table.
+ * "node" alone is not an alias ("Kubernetes node" is not Node.js).</li>
  * </ul>
  * <p>
- * Each job is read in a short transaction of its own (a failure on one job is logged and
- * the next goes on), and nothing here calls the network.
+ * Each job is read in two short transactions (one checks the rules and takes the
+ * description, one writes). The conversion of the HTML and the search of the names happen
+ * between them, with no transaction open: the pool has one connection and a hostile text
+ * must not hold it. A failure on one job is logged and the next goes on. Nothing here
+ * calls the network.
  */
 @Component
 @RequiredArgsConstructor
@@ -73,16 +82,26 @@ public class DescriptionTechnologyLinker {
 
 	private static final Logger log = LoggerFactory.getLogger(DescriptionTechnologyLinker.class);
 
-	/** A description longer than this is cut before being read. */
+	/**
+	 * The text of a description longer than this is cut before the names are searched.
+	 */
 	static final int MAX_TEXT_CHARS = 60_000;
+
+	/** The raw HTML is cut to this before it becomes text (tags take characters). */
+	static final int MAX_HTML_CHARS = MAX_TEXT_CHARS * 4;
+
+	/**
+	 * A "&lt;" with no "&gt;" within this many characters is not a tag, see limitTags.
+	 */
+	static final int MAX_TAG_CHARS = 500;
 
 	/**
 	 * The other ways of writing a technology, in one place: what the text says -> the
 	 * technology it links (by name, as it is in the table). Keep it short; "Go" is here
 	 * only as "golang" because "go" alone is an ordinary word.
 	 */
-	static final Map<String, String> ALIASES = Map.of("nodejs", "Node.js", "node", "Node.js", "reactjs", "React",
-			"postgres", "PostgreSQL", "k8s", "Kubernetes", "golang", "Go", "dotnet", ".NET", "dot net", ".NET");
+	static final Map<String, String> ALIASES = Map.of("nodejs", "Node.js", "reactjs", "React", "postgres", "PostgreSQL",
+			"k8s", "Kubernetes", "golang", "Go", "dotnet", ".NET", "dot net", ".NET");
 
 	private static final List<Alias> ALIAS_LIST = ALIASES.entrySet()
 		.stream()
@@ -145,8 +164,17 @@ public class DescriptionTechnologyLinker {
 
 	private int read(Long jobId, boolean force, LazyNames names) {
 		try {
-			Integer found = this.transactions.execute((status) -> readInTransaction(jobId, force, names));
-			return (found == null) ? 0 : found;
+			String html = this.transactions.execute((status) -> descriptionToRead(jobId, force));
+			if (html == null) {
+				return 0;
+			}
+			// No transaction is open from here to the write: the conversion and the
+			// search
+			// take a time that depends on a text we do not control
+			String text = PromptText.htmlToText(limitTags(PromptText.cut(html, MAX_HTML_CHARS)), MAX_TEXT_CHARS);
+			Set<Long> found = text.isBlank() ? Set.of() : names.get().find(text);
+			Integer linked = this.transactions.execute((status) -> write(jobId, found));
+			return (linked == null) ? 0 : linked;
 		}
 		catch (RuntimeException ex) {
 			log.warn("Could not read the technologies in the description of job {}: {}", jobId, ex.toString());
@@ -154,27 +182,57 @@ public class DescriptionTechnologyLinker {
 		}
 	}
 
-	private int readInTransaction(Long jobId, boolean force, LazyNames names) {
+	/** The description to read, or null if the rules say the job must not be read now. */
+	private String descriptionToRead(Long jobId, boolean force) {
 		Job job = this.jobRepository.findById(jobId).orElse(null);
-		if (job == null || job.getDescription() == null || job.getDescription().isBlank()) {
-			return 0;
+		if (job == null || !job.isActive() || job.getDescription() == null || job.getDescription().isEmpty()) {
+			return null;
 		}
 		if (!force && this.enrichmentRepository.existsByJobIdAndMethod(jobId, EnrichmentMethod.TEXT)) {
-			return 0;
+			return null;
 		}
 		if (!this.jobTechnologyRepository.findByJobId(jobId).isEmpty()) {
+			return null;
+		}
+		return job.getDescription();
+	}
+
+	/**
+	 * Writes the links and the mark. The job is checked again: it may have been deleted
+	 * or have got technologies since the first transaction. With no job_technology row
+	 * the ids are new, so a plain save is enough.
+	 */
+	private int write(Long jobId, Set<Long> found) {
+		if (!this.jobRepository.existsById(jobId) || !this.jobTechnologyRepository.findByJobId(jobId).isEmpty()) {
 			return 0;
 		}
-		String text = PromptText.htmlToText(job.getDescription(), MAX_TEXT_CHARS);
-		// The job has no job_technology row (checked above, in this transaction), so the
-		// ids are new and a plain save is enough
-		Set<Long> found = text.isBlank() ? Set.of() : names.get().find(text);
 		for (Long technologyId : found) {
 			this.jobTechnologyRepository.save(new JobTechnology(jobId, technologyId));
 		}
 		this.enrichmentRepository
 			.save(new JobEnrichment(jobId, EnrichmentMethod.TEXT, found.size(), LocalDateTime.now(this.clock)));
 		return found.size();
+	}
+
+	/**
+	 * Turns into a space every less-than sign that has no greater-than sign within
+	 * {@link #MAX_TAG_CHARS} characters to its right, in one pass. The tag patterns of
+	 * {@link PromptText} look for the closing sign from each opening one and, with many
+	 * openings and no closing, take a time that grows with the square of the text. A real
+	 * tag is short; an opening that closes nothing is not a tag.
+	 */
+	static String limitTags(String html) {
+		char[] chars = html.toCharArray();
+		int nextClose = -1;
+		for (int i = chars.length - 1; i >= 0; i--) {
+			if (chars[i] == '>') {
+				nextClose = i;
+			}
+			else if (chars[i] == '<' && (nextClose < 0 || nextClose - i > MAX_TAG_CHARS)) {
+				chars[i] = ' ';
+			}
+		}
+		return new String(chars);
 	}
 
 	private record Alias(List<String> words, String phrase, String target) {
@@ -255,17 +313,30 @@ public class DescriptionTechnologyLinker {
 			return found;
 		}
 
-		/** The literal, not followed by a letter or digit (".net" yes, ".netty" no). */
+		/**
+		 * The literal, not followed by a letter or digit (".net" yes, ".netty" no), and
+		 * not inside an e-mail or a web address: the piece of text without spaces that
+		 * holds it must not have "@", "://" or "www." (the text has single spaces, see
+		 * normalize).
+		 */
 		private static boolean containsLiteral(String text, String literal) {
 			int from = text.indexOf(literal);
 			while (from >= 0) {
 				int end = from + literal.length();
-				if (end >= text.length() || !Character.isLetterOrDigit(text.charAt(end))) {
+				if ((end >= text.length() || !Character.isLetterOrDigit(text.charAt(end)))
+						&& !insideAddress(text, from, end)) {
 					return true;
 				}
 				from = text.indexOf(literal, from + 1);
 			}
 			return false;
+		}
+
+		private static boolean insideAddress(String text, int from, int end) {
+			int pieceStart = text.lastIndexOf(' ', from) + 1;
+			int pieceEnd = text.indexOf(' ', end);
+			String piece = text.substring(pieceStart, (pieceEnd < 0) ? text.length() : pieceEnd);
+			return piece.contains("@") || piece.contains("://") || piece.contains("www.");
 		}
 
 	}

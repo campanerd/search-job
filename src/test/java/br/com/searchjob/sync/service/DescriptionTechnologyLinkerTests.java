@@ -14,9 +14,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -25,6 +27,7 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -114,10 +117,23 @@ class DescriptionTechnologyLinkerTests {
 	}
 
 	@Test
-	void nodeIsFoundAsNodeJsNodeJsOrNode() {
+	void dotNetIsNotFoundInsideAnEmailOrAWebAddress() {
+		assertThat(found("Envie o currículo para rh@empresa.net")).isEmpty();
+		assertThat(found("Veja em www.vagas.net/123")).isEmpty();
+		assertThat(found("Acesse https://x.net")).isEmpty();
+		assertThat(found("Contato: rh@empresa.net, ou www.vagas.net.")).isEmpty();
+		// the address does not hide a real mention in the same text
+		assertThat(found("Vaga .NET 8. Envie para rh@empresa.net")).containsExactly(".NET");
+		assertThat(found("<p>Stack ASP.NET</p><p>rh@empresa.net</p>")).containsExactlyInAnyOrder(".NET", "ASP.NET");
+	}
+
+	@Test
+	void nodeIsFoundAsNodeJsOrNodeJsButNotAsPlainNode() {
 		assertThat(found("Node.js")).containsExactly("Node.js");
 		assertThat(found("NodeJS")).containsExactly("Node.js");
-		assertThat(found("Vaga para Node")).containsExactly("Node.js");
+		// "node" alone is not an alias: it is also a node of a cluster or of a tree
+		assertThat(found("Vaga para Node")).isEmpty();
+		assertThat(found("Cluster Kubernetes com 3 nodes e cada node com 8 GB")).containsExactly("Kubernetes");
 	}
 
 	@Test
@@ -208,16 +224,77 @@ class DescriptionTechnologyLinkerTests {
 	}
 
 	@Test
-	void aJobWithoutDescriptionIsNotMarked() {
+	void aJobWithANullOrEmptyDescriptionIsNotMarked() {
 		Job none = saveJob("A1", null, true);
 		Job empty = saveJob("A2", "", true);
-		Job blank = saveJob("A3", "  \n ", true);
 
 		assertThat(this.linker.linkJob(none.getId(), false)).isFalse();
 		assertThat(this.linker.linkJob(empty.getId(), false)).isFalse();
-		assertThat(this.linker.linkJob(blank.getId(), false)).isFalse();
 
 		assertThat(this.enrichmentRepository.count()).isZero();
+	}
+
+	@Test
+	void aDescriptionOfOnlySpacesIsMarkedWithZeroAndLeavesTheQueue() {
+		Job blank = saveJob("A3", "  \n ", true);
+
+		assertThat(this.linker.linkPending(200, 10)).isZero();
+
+		assertThat(this.enrichmentRepository.findByJobId(blank.getId())).singleElement()
+			.satisfies((mark) -> assertThat(mark.getTechnologiesFound()).isZero());
+		// nothing is left: the next pass finds an empty queue
+		assertThat(this.jobRepository.findIdsWithoutTechnologies(EnrichmentMethod.TEXT, Long.MAX_VALUE,
+				PageRequest.of(0, 10)))
+			.isEmpty();
+	}
+
+	@Test
+	void anInactiveJobIsNeverReadNotEvenByTheHook() {
+		Job closed = saveJob("A1", "Vaga Java", false);
+
+		assertThat(this.linker.linkJob(closed.getId(), false)).isFalse();
+		assertThat(this.linker.linkJob(closed.getId(), true)).isFalse();
+		assertThat(this.linker.linkPending(200, 10)).isZero();
+
+		assertThat(linkedNames(closed)).isEmpty();
+		assertThat(this.enrichmentRepository.count()).isZero();
+	}
+
+	@Test
+	void aHostileDescriptionOfManyOpenTagsIsReadFastAndDoesNotHoldTheTransaction() {
+		String openTags = "<a ".repeat(70_000);
+		String openBreaks = "<br ".repeat(55_000);
+		String openScripts = "<script ".repeat(30_000);
+		// closing signs spread out: every opening has one, but farther than a real tag
+		String farClosing = ("<a " + "x".repeat(600) + ">").repeat(50);
+		Job open = saveJob("H1", "Java " + openTags, true);
+		Job breaks = saveJob("H2", "Docker " + openBreaks, true);
+		Job scripts = saveJob("H3", "Git " + openScripts, true);
+		Job far = saveJob("H4", farClosing + " Kotlin", true);
+		Job huge = saveJob("H5", "Python " + "x ".repeat(400_000) + " Docker", true);
+
+		assertTimeoutPreemptively(Duration.ofSeconds(20), () -> {
+			this.linker.linkJob(open.getId(), false);
+			this.linker.linkJob(breaks.getId(), false);
+			this.linker.linkJob(scripts.getId(), false);
+			this.linker.linkJob(far.getId(), false);
+			this.linker.linkJob(huge.getId(), false);
+		});
+
+		assertThat(linkedNames(open)).containsExactly("Java");
+		assertThat(linkedNames(breaks)).containsExactly("Docker");
+		assertThat(linkedNames(scripts)).containsExactly("Git");
+		assertThat(linkedNames(far)).containsExactly("Kotlin");
+		// the raw text is cut: what is past the limit is not read
+		assertThat(linkedNames(huge)).containsExactly("Python");
+		assertThat(this.enrichmentRepository.count()).isEqualTo(5);
+	}
+
+	@Test
+	void limitTagsKeepsRealTagsAndDropsOnlyTheOnesThatNeverClose() {
+		assertThat(DescriptionTechnologyLinker.limitTags("<p>Java</p> 3 < 5 <b")).isEqualTo("<p>Java</p> 3   5  b");
+		assertThat(DescriptionTechnologyLinker.limitTags("<a href=\"x\">link</a>")).isEqualTo("<a href=\"x\">link</a>");
+		assertThat(DescriptionTechnologyLinker.limitTags("<a " + "x".repeat(600) + ">")).startsWith(" a x");
 	}
 
 	@Test
@@ -370,7 +447,7 @@ class DescriptionTechnologyLinkerTests {
 		expected.put("<h2>Front-end Jr</h2><ul><li>React e TypeScript</li><li>Git</li></ul>",
 				Set.of("React", "TypeScript", "Git"));
 		expected.put("Estágio em desenvolvimento .NET e C#, banco SQL Server.", Set.of(".NET", "C#", "SQL"));
-		expected.put("Pessoa desenvolvedora Node, PostgreSQL e k8s. Diferencial: Golang.",
+		expected.put("Pessoa desenvolvedora NodeJS, PostgreSQL e k8s. Diferencial: Golang.",
 				Set.of("Node.js", "PostgreSQL", "Kubernetes", "Go"));
 		expected.put("Mobile com React Native e Kotlin", Set.of("React", "React Native", "Kotlin"));
 		expected.put("Dev Python júnior, Docker e microserviços.", Set.of("Python", "Docker", "Microserviços"));
@@ -393,8 +470,6 @@ class DescriptionTechnologyLinkerTests {
 			expectedTotal += entry.getValue().size();
 		}
 
-		System.out.println("MEASUREMENT: " + withTechnologies + " of " + expected.size()
-				+ " made-up jobs got technologies (" + technologiesLinked + " links in total)");
 		assertThat(withTechnologies).isEqualTo(7);
 		assertThat(technologiesLinked).isEqualTo(expectedTotal);
 	}

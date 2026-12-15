@@ -152,6 +152,27 @@ class SyncEnrichmentTests {
 	}
 
 	@Test
+	void aJobThatTheSyncJustClosedIsNotReadByTheHookNorByThePass() {
+		saveJob("A1", "Vaga Java", true);
+		Job closed = Job.builder()
+			.source(Source.MEU_PADRINHO)
+			.externalId("A1")
+			.title("Title A1")
+			.description("Vaga Java")
+			.active(false)
+			.syncedAt(LocalDateTime.of(2026, 12, 1, 12, 0))
+			.build();
+		this.source.alwaysRespondWith(new JobSearchResult(List.of(closed), 1));
+
+		SyncRun run = worker().run(JobFilter.empty());
+
+		assertThat(find("A1").isActive()).isFalse();
+		assertThat(linkedNames("A1")).isEmpty();
+		assertThat(this.enrichmentRepository.count()).isZero();
+		assertThat(run.getMessage()).isEqualTo("Searches made: 1.");
+	}
+
+	@Test
 	void theDescriptionThatComesWithTheDetailIsRead() {
 		saveJob("A1", null, true);
 		this.source.respondToDetailsWith(

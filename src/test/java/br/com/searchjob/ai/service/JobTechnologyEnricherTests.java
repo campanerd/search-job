@@ -567,15 +567,6 @@ class JobTechnologyEnricherTests {
 	}
 
 	@Test
-	void limitTagsKeepsRealTagsAndDropsOpeningsThatCloseNothing() {
-		assertThat(JobTechnologyEnricher.limitTags("<p>texto</p>")).isEqualTo("<p>texto</p>");
-		assertThat(JobTechnologyEnricher.limitTags("a < b e c <")).isEqualTo("a   b e c  ");
-		// a real tag is kept however long it is (tracking link, inline image)
-		String longTag = "<a " + "x".repeat(600) + ">";
-		assertThat(JobTechnologyEnricher.limitTags(longTag)).isEqualTo(longTag);
-	}
-
-	@Test
 	void aLongLinkOrInlineImageIsDroppedWholeAndANameInsideItIsNotSent() {
 		job("A1", "Vaga de suporte",
 				"Chamado de suporte. <a href=\"https://track.example/r?u=" + "x".repeat(700)
@@ -592,10 +583,13 @@ class JobTechnologyEnricherTests {
 	}
 
 	@Test
-	void withoutAddressesDropsEmailsAndWebAddressesAndKeepsTheLines() {
+	void withoutAddressesReplacesEmailsAndWebAddressesByTheMarkAndKeepsTheLines() {
 		assertThat(JobTechnologyEnricher
 			.withoutAddresses("Envie para rh@empresa.com ou veja WWW.Vagas.com.br hoje\n- Java\nhttps://x.net/a"))
-			.isEqualTo("Envie para ou veja hoje\n- Java");
+			.isEqualTo("Envie para [link] ou veja [link] hoje\n- Java\n[link]");
+		// an address glued to other words: only the address goes
+		assertThat(JobTechnologyEnricher.withoutAddresses("contato(rh@empresa.com), Java"))
+			.isEqualTo("contato [link] Java");
 		assertThat(JobTechnologyEnricher.withoutAddresses("sem endereco aqui")).isEqualTo("sem endereco aqui");
 	}
 

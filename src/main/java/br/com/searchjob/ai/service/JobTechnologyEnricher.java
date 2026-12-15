@@ -37,6 +37,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Last resort to give technologies to a job: the model reads the text of the job
@@ -97,9 +98,15 @@ public class JobTechnologyEnricher {
 	static final int CHUNK_SIZE = 500;
 
 	/**
-	 * The raw text is cut to this many times the limit of the model before the tags go.
+	 * The raw text is cut to this many times the limit of the model before the tags go
+	 * ({@link PromptText#htmlToText} takes time linear in what it is given).
 	 */
 	private static final int HTML_FACTOR = 4;
+
+	/** What takes the place of an address in the text sent to the provider. */
+	static final String ADDRESS_MARK = "[link]";
+
+	private static final Pattern ADDRESS_SEPARATORS = Pattern.compile("[,;()<>\\[\\]\"']");
 
 	private final JobRepository jobRepository;
 
@@ -273,36 +280,54 @@ public class JobTechnologyEnricher {
 
 	private String toText(String html) {
 		int max = this.gateway.maxInputChars();
-		String text = PromptText.htmlToText(limitTags(PromptText.cut(html, max * HTML_FACTOR)), max);
-		return withoutAddresses(text);
+		return withoutAddresses(PromptText.htmlToText(PromptText.cut(html, max * HTML_FACTOR), max));
 	}
 
 	/**
-	 * Drops the pieces of the text (between spaces) that are an e-mail or a web address
-	 * ("@", "://" or "www."), so no contact of a recruiter goes to the provider. The line
-	 * breaks stay. A domain written with no "www." or scheme is not recognized.
+	 * Replaces every e-mail or web address ("@", "://" or "www.") by
+	 * {@value #ADDRESS_MARK}, so no contact of a recruiter goes to the provider. The text
+	 * is cut at the spaces; in a piece that has an address, it is cut again at commas,
+	 * semicolons, parentheses, brackets and quotes, and only the parts that are addresses
+	 * are replaced. The line breaks stay. A domain written with no "www." or scheme is
+	 * not recognized. Linear in the length. (The reading of descriptions in the sync has
+	 * the same rule, with another mark; it cannot be imported here because {@code ai}
+	 * does not depend on {@code sync}: follow-up, move it to {@code common.text}.)
 	 */
 	static String withoutAddresses(String text) {
-		StringBuilder kept = new StringBuilder();
+		StringBuilder kept = new StringBuilder(text.length());
 		String[] lines = text.split("\n", -1);
 		for (int i = 0; i < lines.length; i++) {
 			if (i > 0) {
 				kept.append('\n');
 			}
-			boolean first = true;
+			StringBuilder line = new StringBuilder();
 			for (String piece : lines[i].split(" ")) {
-				String lower = piece.toLowerCase(Locale.ROOT);
-				if (lower.contains("@") || lower.contains("://") || lower.contains("www.")) {
+				if (!isAddress(piece)) {
+					appendWord(line, piece);
 					continue;
 				}
-				if (!first) {
-					kept.append(' ');
+				for (String part : ADDRESS_SEPARATORS.split(piece)) {
+					appendWord(line, isAddress(part) ? ADDRESS_MARK : part);
 				}
-				kept.append(piece);
-				first = false;
 			}
+			kept.append(line);
 		}
 		return kept.toString().strip();
+	}
+
+	private static void appendWord(StringBuilder line, String word) {
+		if (word.isEmpty()) {
+			return;
+		}
+		if (!line.isEmpty()) {
+			line.append(' ');
+		}
+		line.append(word);
+	}
+
+	private static boolean isAddress(String piece) {
+		String lower = piece.toLowerCase(Locale.ROOT);
+		return lower.contains("@") || lower.contains("://") || lower.contains("www.");
 	}
 
 	/**
@@ -366,30 +391,6 @@ public class JobTechnologyEnricher {
 
 	private static String tooManyFailures() {
 		return MAX_CONSECUTIVE_FAILURES + " answers in a row could not be used";
-	}
-
-	/**
-	 * Turns into a space every less-than sign that has no greater-than sign anywhere
-	 * after it, in one pass (run it after cutting the HTML, so a cut in the middle of a
-	 * tag is covered). The tag patterns of {@link PromptText} look for the closing sign
-	 * from each opening one: when there is one they stop at it, however far (a long
-	 * tracking link or an inline image is a real tag and is dropped whole), but with many
-	 * openings and no closing sign at all they take a time that grows with the square of
-	 * the text. (Same rule as the reading of descriptions in the sync, which cannot be
-	 * imported here: {@code ai} does not depend on {@code sync}.)
-	 */
-	static String limitTags(String html) {
-		char[] chars = html.toCharArray();
-		int nextClose = -1;
-		for (int i = chars.length - 1; i >= 0; i--) {
-			if (chars[i] == '>') {
-				nextClose = i;
-			}
-			else if (chars[i] == '<' && nextClose < 0) {
-				chars[i] = ' ';
-			}
-		}
-		return new String(chars);
 	}
 
 	/** The technology table by name, ignoring case and accents. */

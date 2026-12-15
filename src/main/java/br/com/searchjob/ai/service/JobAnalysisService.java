@@ -10,6 +10,8 @@ import br.com.searchjob.ai.enums.RequirementKind;
 import br.com.searchjob.ai.enums.RequirementStatus;
 import br.com.searchjob.ai.model.JobAnalysis;
 import br.com.searchjob.ai.repository.JobAnalysisRepository;
+import br.com.searchjob.common.text.NameMatcher;
+import br.com.searchjob.common.text.PromptText;
 import br.com.searchjob.job.dto.JobDetailResponse;
 import br.com.searchjob.job.repository.JobQuery;
 import br.com.searchjob.user.dto.UserSkillResponse;

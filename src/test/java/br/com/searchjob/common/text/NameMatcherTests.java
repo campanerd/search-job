@@ -1,4 +1,4 @@
-package br.com.searchjob.ai.service;
+package br.com.searchjob.common.text;
 
 import org.junit.jupiter.api.Test;
 

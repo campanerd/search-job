@@ -57,6 +57,12 @@ sync.verify.recent-days: 14
 sync.schedule.enabled: false
 sync.schedule.cron: "0 0 7 * * *"
 # sync.schedule.zone: America/Sao_Paulo
+# Ultimo passo da sincronizacao: a IA le o texto das vagas recentes que ainda ficaram sem tecnologia e liga
+# so as tecnologias que ja existem na tabela. Desligado; tambem exige ai.enabled=true e a chave (abaixo).
+# Teto de vagas por execucao da sincronizacao e idade maxima (dias desde a publicacao).
+sync.ai-enrichment.enabled: false
+sync.ai-enrichment.max-per-run: 30
+sync.ai-enrichment.max-age-days: 7
 # IA (cliente compativel com a API de chat da OpenAI). Desligada: so o Davi liga (ai.enabled=true).
 # A chave vem SO da variavel de ambiente AI_API_KEY; nunca escreva a chave aqui nem no git.
 ai.enabled: false

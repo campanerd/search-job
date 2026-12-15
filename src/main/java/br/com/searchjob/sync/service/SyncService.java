@@ -119,7 +119,9 @@ public class SyncService {
 		List<SyncRun> runs = createRuns(toRun, now);
 		// Built before the work is handed over, so the answer always shows RUNNING
 		SyncStartResponse response = new SyncStartResponse(runs.stream().map(SyncRunResponse::from).toList(), disabled);
-		handOver(runs, toRun, (runId, jobSource) -> this.worker.run(runId, jobSource, filters));
+		// Only the last run of the execution ends with the AI step (see SyncWorker#run)
+		JobSource last = toRun.get(toRun.size() - 1);
+		handOver(runs, toRun, (runId, jobSource) -> this.worker.run(runId, jobSource, filters, jobSource == last));
 		return response;
 	}
 

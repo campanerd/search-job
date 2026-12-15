@@ -26,11 +26,13 @@ import java.time.ZoneId;
  * @param maxVerificationsPerRun most jobs one open-job check asks a source about
  * @param verify settings of the open-job check ({@code sync.verify.*})
  * @param schedule settings of the daily schedule ({@code sync.schedule.*})
+ * @param aiEnrichment settings of the reading of job technologies by the AI
+ * ({@code sync.ai-enrichment.*})
  */
 @ConfigurationProperties("sync")
 public record SyncProperties(@DefaultValue("20") int maxSearchesPerRun, @DefaultValue("30m") Duration abandonedAfter,
 		@DefaultValue("30") int maxDetailsPerRun, @DefaultValue("50") int maxVerificationsPerRun,
-		@DefaultValue Verify verify, @DefaultValue Schedule schedule) {
+		@DefaultValue Verify verify, @DefaultValue Schedule schedule, @DefaultValue AiEnrichment aiEnrichment) {
 
 	public SyncProperties {
 		if (maxSearchesPerRun < 1) {
@@ -54,6 +56,26 @@ public record SyncProperties(@DefaultValue("20") int maxSearchesPerRun, @Default
 		public Verify {
 			if (recentDays < 1) {
 				throw new IllegalArgumentException("sync.verify.recent-days must be at least 1");
+			}
+		}
+
+	}
+
+	/**
+	 * The last step of a sync: the AI reads the text of the jobs that still have no
+	 * technology (see {@code JobTechnologyEnricher}). Off by default; it also needs the
+	 * AI itself to be on and have a key ({@code ai.*}). At most {@code maxPerRun} jobs
+	 * per execution of the sync, only jobs published in the last {@code maxAgeDays} days.
+	 */
+	public record AiEnrichment(@DefaultValue("false") boolean enabled, @DefaultValue("30") int maxPerRun,
+			@DefaultValue("7") int maxAgeDays) {
+
+		public AiEnrichment {
+			if (maxPerRun < 1) {
+				throw new IllegalArgumentException("sync.ai-enrichment.max-per-run must be at least 1");
+			}
+			if (maxAgeDays < 1) {
+				throw new IllegalArgumentException("sync.ai-enrichment.max-age-days must be at least 1");
 			}
 		}
 

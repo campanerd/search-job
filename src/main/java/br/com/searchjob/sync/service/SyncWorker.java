@@ -1,5 +1,6 @@
 package br.com.searchjob.sync.service;
 
+import br.com.searchjob.ai.service.JobTechnologyEnricher;
 import br.com.searchjob.job.model.Job;
 import br.com.searchjob.job.repository.JobQuery;
 import br.com.searchjob.job.repository.JobRepository;
@@ -70,11 +71,28 @@ public class SyncWorker {
 
 	private final DescriptionTechnologyLinker linker;
 
+	private final JobTechnologyEnricher enricher;
+
 	private final SyncProperties properties;
 
 	private final Clock clock;
 
+	/**
+	 * Runs the work of one source, with the last step (the AI reading the technologies of
+	 * the jobs that still have none) included.
+	 */
 	public void run(Long runId, JobSource source, List<JobFilter> filters) {
+		run(runId, source, filters, true);
+	}
+
+	/**
+	 * @param enrichWithAi whether this run ends with the AI step (see
+	 * {@link #enrichWithAi}). The step is not about one source: it reads the jobs of all
+	 * of them. So when one execution of the sync has several runs (one per source), only
+	 * the last one does it, and the limit {@code sync.ai-enrichment.max-per-run} is of
+	 * the execution and not of each source.
+	 */
+	public void run(Long runId, JobSource source, List<JobFilter> filters, boolean enrichWithAi) {
 		Counters counters = new Counters();
 		String failure = null;
 		try {
@@ -91,6 +109,11 @@ public class SyncWorker {
 		catch (RuntimeException ex) {
 			log.error("Sync run {} failed unexpectedly", runId, ex);
 			failure = "Unexpected error while syncing (see the application log)";
+		}
+		if (enrichWithAi) {
+			// Outside the try: the AI step reads jobs already saved, so a failure of this
+			// source does not make it less useful (and it never makes the run fail)
+			enrichWithAi(counters);
 		}
 		finish(runId, counters, failure);
 	}
@@ -242,6 +265,27 @@ public class SyncWorker {
 		}
 	}
 
+	/**
+	 * Last step of the run, only when {@code sync.ai-enrichment.enabled} is true: the AI
+	 * reads the text of the recent jobs of interest that still have no technology (see
+	 * {@link JobTechnologyEnricher}). It never fails the run: if the AI is off or
+	 * refuses, the message of the run says it stopped.
+	 */
+	private void enrichWithAi(Counters counters) {
+		SyncProperties.AiEnrichment settings = this.properties.aiEnrichment();
+		if (!settings.enabled()) {
+			return;
+		}
+		try {
+			counters.aiResult = this.enricher.enrich(settings.maxPerRun(), settings.maxAgeDays());
+		}
+		catch (RuntimeException ex) {
+			log.warn("Could not read the technologies of the jobs with the AI: {}", ex.toString());
+			counters.aiResult = new JobTechnologyEnricher.Result(0, 0, 0,
+					"an unexpected error (see the application log)");
+		}
+	}
+
 	private void recordSearch(String key) {
 		Search search = this.searchRepository.findByQueryKey(key).orElseGet(() -> new Search(key));
 		search.markRun(LocalDateTime.now(this.clock));
@@ -297,6 +341,16 @@ public class SyncWorker {
 		if (counters.textLinkedJobs > 0) {
 			parts.add("Technologies read from descriptions: " + counters.textLinkedJobs + " job(s)");
 		}
+		JobTechnologyEnricher.Result ai = counters.aiResult;
+		if (ai != null && ai.jobsLinked() > 0) {
+			parts.add("Technologies read by the AI: " + ai.jobsLinked() + " job(s)");
+		}
+		if (ai != null && ai.failures() > 0) {
+			parts.add("AI answers that could not be used: " + ai.failures() + " job(s)");
+		}
+		if (ai != null && ai.stopped() != null) {
+			parts.add("AI technology reading stopped: " + ai.stopped());
+		}
 		if (counters.overflowSearches > 0) {
 			parts.add("Overflow in " + counters.overflowSearches
 					+ " search(es): every job read was new and the source has more, so older jobs may have been left behind");
@@ -336,6 +390,9 @@ public class SyncWorker {
 
 		/** Jobs that got technologies from their description (new, known or old ones). */
 		int textLinkedJobs;
+
+		/** What the AI step did; null if it did not run. */
+		JobTechnologyEnricher.Result aiResult;
 
 		int detailsFailed;
 

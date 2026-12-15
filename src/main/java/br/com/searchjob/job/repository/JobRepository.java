@@ -9,6 +9,8 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -36,5 +38,30 @@ public interface JobRepository extends JpaRepository<Job, Long>, JpaSpecificatio
 			""")
 	List<Long> findIdsWithoutTechnologies(@Param("method") EnrichmentMethod method, @Param("beforeId") Long beforeId,
 			Pageable pageable);
+
+	/**
+	 * Among the given ids, the active jobs that have a description, no technology at all
+	 * and no enrichment mark of the given method, each with how new it is (publication
+	 * date, or the sync date when the source gave none). The caller orders them. The ids
+	 * go in blocks (SQLite limits the variables of a query to about 999).
+	 */
+	@Query("""
+			select j.id as id, coalesce(j.publishedAt, j.syncedAt) as recency from Job j
+			where j.id in :ids
+			  and j.active = true and j.description is not null and j.description <> ''
+			  and not exists (select 1 from JobTechnology t where t.jobId = j.id)
+			  and not exists (select 1 from JobEnrichment e where e.jobId = j.id and e.method = :method)
+			""")
+	List<Recency> findWithoutTechnologiesAmong(@Param("method") EnrichmentMethod method,
+			@Param("ids") Collection<Long> ids);
+
+	/** A job id and how new the job is (see {@link #findWithoutTechnologiesAmong}). */
+	interface Recency {
+
+		Long getId();
+
+		LocalDateTime getRecency();
+
+	}
 
 }

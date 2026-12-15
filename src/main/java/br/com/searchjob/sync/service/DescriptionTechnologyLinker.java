@@ -25,6 +25,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -58,13 +59,16 @@ import java.util.Set;
  * purpose: "Spring Boot" in the text links both "Spring" and "Spring Boot", "React
  * Native" links "React" and "React Native" (but "React" alone does not link "React
  * Native"), and a name of one or two letters ("Go", "R") is never found in a text because
- * it would match ordinary words. Two small additions to that rule:
+ * it would match ordinary words. Three small additions to that rule:
  * <ul>
  * <li>A name that starts with a dot (".NET") is looked for with the dot, because without
  * it the word would be a plain "net": ".NET" matches ".NET 8" and "ASP.NET", not "net
- * salary". An occurrence inside an e-mail or a web address ("rh@empresa.net",
- * "www.vagas.net", "https://x.net") is ignored: the piece of text without spaces that
- * holds it has "@", "://" or "www.".</li>
+ * salary".</li>
+ * <li>Before any name is searched, every piece of the text without spaces that has "@",
+ * "://" or "www." (an e-mail or a web address: "rh@java.com.br", "https://x.net",
+ * "www.vagas.net") is dropped, so a name inside an address is not a mention. A domain
+ * written without "www." or a scheme ("empresa.net/carreiras") is not recognized and can
+ * still link ".NET".</li>
  * <li>{@link #ALIASES}: the few ways of writing a technology that the rule cannot see
  * ("NodeJS", "k8s"). An alias only links when its target already exists in the table.
  * "node" alone is not an alias ("Kubernetes node" is not Node.js).</li>
@@ -89,11 +93,6 @@ public class DescriptionTechnologyLinker {
 
 	/** The raw HTML is cut to this before it becomes text (tags take characters). */
 	static final int MAX_HTML_CHARS = MAX_TEXT_CHARS * 4;
-
-	/**
-	 * A "&lt;" with no "&gt;" within this many characters is not a tag, see limitTags.
-	 */
-	static final int MAX_TAG_CHARS = 500;
 
 	/**
 	 * The other ways of writing a technology, in one place: what the text says -> the
@@ -215,11 +214,13 @@ public class DescriptionTechnologyLinker {
 	}
 
 	/**
-	 * Turns into a space every less-than sign that has no greater-than sign within
-	 * {@link #MAX_TAG_CHARS} characters to its right, in one pass. The tag patterns of
-	 * {@link PromptText} look for the closing sign from each opening one and, with many
-	 * openings and no closing, take a time that grows with the square of the text. A real
-	 * tag is short; an opening that closes nothing is not a tag.
+	 * Turns into a space every less-than sign that has no greater-than sign anywhere
+	 * after it, in one pass (run it after cutting the HTML, so a cut in the middle of a
+	 * tag is covered). The tag patterns of {@link PromptText} look for the closing sign
+	 * from each opening one: when there is one they stop at it, however far (a long
+	 * tracking link or an inline image is a real tag and is dropped whole), but with many
+	 * openings and no closing sign at all they take a time that grows with the square of
+	 * the text.
 	 */
 	static String limitTags(String html) {
 		char[] chars = html.toCharArray();
@@ -228,7 +229,7 @@ public class DescriptionTechnologyLinker {
 			if (chars[i] == '>') {
 				nextClose = i;
 			}
-			else if (chars[i] == '<' && (nextClose < 0 || nextClose - i > MAX_TAG_CHARS)) {
+			else if (chars[i] == '<' && nextClose < 0) {
 				chars[i] = ' ';
 			}
 		}
@@ -287,7 +288,8 @@ public class DescriptionTechnologyLinker {
 		}
 
 		/** Ids of the technologies the text mentions (and of the aliases it uses). */
-		Set<Long> find(String text) {
+		Set<Long> find(String fullText) {
+			String text = withoutAddresses(fullText);
 			Set<String> textWords = new HashSet<>(NameMatcher.words(text));
 			String normalized = NameMatcher.normalize(text);
 			Set<Long> found = new LinkedHashSet<>();
@@ -314,29 +316,31 @@ public class DescriptionTechnologyLinker {
 		}
 
 		/**
-		 * The literal, not followed by a letter or digit (".net" yes, ".netty" no), and
-		 * not inside an e-mail or a web address: the piece of text without spaces that
-		 * holds it must not have "@", "://" or "www." (the text has single spaces, see
-		 * normalize).
+		 * Drops the pieces of the text without spaces that are an e-mail or a web
+		 * address.
 		 */
+		private static String withoutAddresses(String text) {
+			StringBuilder kept = new StringBuilder();
+			for (String piece : text.split("\\s+")) {
+				String lower = piece.toLowerCase(Locale.ROOT);
+				if (!lower.contains("@") && !lower.contains("://") && !lower.contains("www.")) {
+					kept.append(piece).append(' ');
+				}
+			}
+			return kept.toString();
+		}
+
+		/** The literal, not followed by a letter or digit (".net" yes, ".netty" no). */
 		private static boolean containsLiteral(String text, String literal) {
 			int from = text.indexOf(literal);
 			while (from >= 0) {
 				int end = from + literal.length();
-				if ((end >= text.length() || !Character.isLetterOrDigit(text.charAt(end)))
-						&& !insideAddress(text, from, end)) {
+				if (end >= text.length() || !Character.isLetterOrDigit(text.charAt(end))) {
 					return true;
 				}
 				from = text.indexOf(literal, from + 1);
 			}
 			return false;
-		}
-
-		private static boolean insideAddress(String text, int from, int end) {
-			int pieceStart = text.lastIndexOf(' ', from) + 1;
-			int pieceEnd = text.indexOf(' ', end);
-			String piece = text.substring(pieceStart, (pieceEnd < 0) ? text.length() : pieceEnd);
-			return piece.contains("@") || piece.contains("://") || piece.contains("www.");
 		}
 
 	}

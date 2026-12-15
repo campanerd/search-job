@@ -5,6 +5,8 @@ import br.com.searchjob.ai.client.AiRequest;
 import br.com.searchjob.ai.client.AiResponse;
 import br.com.searchjob.ai.dto.ProfileSuggestionResponse;
 import br.com.searchjob.ai.dto.SuggestedTechnology;
+import br.com.searchjob.common.text.NameMatcher;
+import br.com.searchjob.common.text.PromptText;
 import br.com.searchjob.profile.enums.Area;
 import br.com.searchjob.profile.enums.ContractType;
 import br.com.searchjob.profile.enums.Level;

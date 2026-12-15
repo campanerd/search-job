@@ -1,6 +1,7 @@
 package br.com.searchjob.ai.service;
 
 import br.com.searchjob.ai.client.AiException;
+import br.com.searchjob.common.text.PromptText;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;

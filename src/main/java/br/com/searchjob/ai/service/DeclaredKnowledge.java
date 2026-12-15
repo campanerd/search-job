@@ -1,5 +1,6 @@
 package br.com.searchjob.ai.service;
 
+import br.com.searchjob.common.text.NameMatcher;
 import br.com.searchjob.user.dto.UserSkillResponse;
 
 import java.util.List;

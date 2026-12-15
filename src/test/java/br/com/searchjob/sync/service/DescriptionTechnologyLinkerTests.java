@@ -1,0 +1,435 @@
+package br.com.searchjob.sync.service;
+
+import br.com.searchjob.job.enums.EnrichmentMethod;
+import br.com.searchjob.job.enums.Source;
+import br.com.searchjob.job.model.Job;
+import br.com.searchjob.job.model.JobEnrichment;
+import br.com.searchjob.job.model.JobTechnology;
+import br.com.searchjob.job.repository.JobEnrichmentRepository;
+import br.com.searchjob.job.repository.JobRepository;
+import br.com.searchjob.job.repository.JobTechnologyRepository;
+import br.com.searchjob.technology.model.Technology;
+import br.com.searchjob.technology.repository.TechnologyRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * Technologies found in the description of a job. Every text here is made up. No network.
+ */
+@SpringBootTest(properties = "spring.datasource.url=jdbc:sqlite::memory:")
+class DescriptionTechnologyLinkerTests {
+
+	/** A table of technologies like the one the sources fill. */
+	private static final List<String> TABLE = List.of("Java", "JavaScript", "TypeScript", "Kotlin", "Python", "C#",
+			"C++", "C", "Go", ".NET", "ASP.NET", "Node.js", "React", "React Native", "Angular", "Spring", "Spring Boot",
+			"SQL", "MySQL", "PostgreSQL", "REST", "Git", "Docker", "Kubernetes", "AWS", "Microserviços");
+
+	@Autowired
+	private DescriptionTechnologyLinker linker;
+
+	@Autowired
+	private JobRepository jobRepository;
+
+	@Autowired
+	private TechnologyRepository technologyRepository;
+
+	@Autowired
+	private JobTechnologyRepository jobTechnologyRepository;
+
+	@Autowired
+	private JobEnrichmentRepository enrichmentRepository;
+
+	@Autowired
+	private TransactionTemplate transactions;
+
+	@Autowired
+	private Clock clock;
+
+	private int sequence;
+
+	@BeforeEach
+	void prepare() {
+		this.enrichmentRepository.deleteAll();
+		this.jobTechnologyRepository.deleteAll();
+		this.jobRepository.deleteAll();
+		this.technologyRepository.deleteAll();
+		TABLE.forEach((name) -> this.technologyRepository.save(new Technology(name)));
+	}
+
+	// ----- how a name is found in the text
+
+	@Test
+	void javaIsNotFoundInsideJavaScript() {
+		assertThat(found("Experiência com JavaScript e Javascript no front")).containsExactly("JavaScript");
+	}
+
+	@Test
+	void javaIsFoundWithVersionSlashAndComma() {
+		assertThat(found("Java 17")).containsExactly("Java");
+		assertThat(found("Java,")).containsExactly("Java");
+		assertThat(found("Java/Kotlin")).containsExactlyInAnyOrder("Java", "Kotlin");
+	}
+
+	@Test
+	void goIsNeverFoundInATextButGolangIs() {
+		// NameMatcher never finds a name of one or two letters: "go" is an ordinary word
+		assertThat(found("We go to the office. Go is nice")).isEmpty();
+		// ...so the alias "golang" is the only way to link it
+		assertThat(found("Backend em Golang")).containsExactly("Go");
+	}
+
+	@Test
+	void cSharpAndCppAreFoundButPlainCIsNot() {
+		assertThat(found("C# e C++ no dia a dia")).containsExactlyInAnyOrder("C#", "C++");
+		assertThat(found("Conhecimento da linguagem C")).isEmpty();
+		assertThat(found("C/C++ embarcado")).containsExactly("C++");
+	}
+
+	@Test
+	void dotNetNeedsTheDotOrTheAliasAndNeverThePlainWordNet() {
+		assertThat(found("Desenvolvimento em .NET 8")).containsExactly(".NET");
+		assertThat(found("ASP.NET Core")).containsExactlyInAnyOrder(".NET", "ASP.NET");
+		assertThat(found("dotnet")).containsExactly(".NET");
+		assertThat(found("Dot Net")).containsExactly(".NET");
+		assertThat(found("The net salary is good. Internet and Netflix too")).isEmpty();
+		assertThat(found("Spring .NETTY")).containsExactly("Spring");
+	}
+
+	@Test
+	void nodeIsFoundAsNodeJsNodeJsOrNode() {
+		assertThat(found("Node.js")).containsExactly("Node.js");
+		assertThat(found("NodeJS")).containsExactly("Node.js");
+		assertThat(found("Vaga para Node")).containsExactly("Node.js");
+	}
+
+	@Test
+	void springBootLinksBothSpringAndSpringBootButSpringAloneLinksOnlySpring() {
+		assertThat(found("Spring Boot")).containsExactlyInAnyOrder("Spring", "Spring Boot");
+		assertThat(found("Spring")).containsExactly("Spring");
+	}
+
+	@Test
+	void sqlIsNotFoundInsideMySqlOrPostgreSql() {
+		assertThat(found("MySQL e PostgreSQL")).containsExactlyInAnyOrder("MySQL", "PostgreSQL");
+		assertThat(found("SQL Server")).containsExactly("SQL");
+	}
+
+	@Test
+	void reactNativeLinksReactToo() {
+		assertThat(found("React Native")).containsExactlyInAnyOrder("React", "React Native");
+		assertThat(found("React")).containsExactly("React");
+	}
+
+	@Test
+	void caseAndAccentsAreIgnored() {
+		assertThat(found("experiência em MICROSERVICOS, DOCKER e git")).containsExactlyInAnyOrder("Microserviços",
+				"Docker", "Git");
+	}
+
+	@Test
+	void htmlTagsEntitiesAndScriptsAreHandled() {
+		String html = "<p>Stack: <b>Java</b> &amp; Spring&nbsp;Boot</p><ul><li>Docker</li></ul>"
+				+ "<script>var kubernetes = 'aws';</script><style>.git { color: red }</style>";
+
+		assertThat(found(html)).containsExactlyInAnyOrder("Java", "Spring", "Spring Boot", "Docker");
+	}
+
+	@Test
+	void aliasesLinkOnlyWhenTheTargetExistsInTheTable() {
+		assertThat(found("Cluster k8s e postgres")).containsExactlyInAnyOrder("Kubernetes", "PostgreSQL");
+
+		this.technologyRepository.delete(this.technologyRepository.findByNameIgnoreCase("Kubernetes").orElseThrow());
+
+		assertThat(found("Cluster k8s")).isEmpty();
+	}
+
+	@Test
+	void everyAliasPointsToANameOfTheTableUsedInTheseTests() {
+		assertThat(DescriptionTechnologyLinker.ALIASES.values())
+			.allSatisfy((target) -> assertThat(TABLE).as("alias target %s", target).contains(target));
+	}
+
+	// ----- when a job is read
+
+	@Test
+	void linksTheTechnologiesAndMarksTheJob() {
+		Job job = saveJob("A1", "Vaga Java com Docker", true);
+		long technologiesBefore = this.technologyRepository.count();
+
+		boolean linked = this.linker.linkJob(job.getId(), false);
+
+		assertThat(linked).isTrue();
+		assertThat(linkedNames(job)).containsExactlyInAnyOrder("Java", "Docker");
+		JobEnrichment mark = this.enrichmentRepository.findByJobId(job.getId()).get(0);
+		assertThat(mark.getMethod()).isEqualTo(EnrichmentMethod.TEXT);
+		assertThat(mark.getTechnologiesFound()).isEqualTo(2);
+		assertThat(mark.getCreatedAt()).isNotNull();
+		// never creates a technology from the text
+		assertThat(this.technologyRepository.count()).isEqualTo(technologiesBefore);
+	}
+
+	@Test
+	void technologiesThatAreNotInTheTableAreNotCreated() {
+		Job job = saveJob("A1", "Experiência com Elixir, Phoenix e Erlang", true);
+
+		boolean linked = this.linker.linkJob(job.getId(), false);
+
+		assertThat(linked).isFalse();
+		assertThat(this.technologyRepository.count()).isEqualTo(TABLE.size());
+		assertThat(linkedNames(job)).isEmpty();
+	}
+
+	@Test
+	void aReadingThatFindsNothingIsMarkedWithZero() {
+		Job job = saveJob("A1", "Ótima equipe e bons benefícios", true);
+
+		assertThat(this.linker.linkJob(job.getId(), false)).isFalse();
+
+		assertThat(this.enrichmentRepository.findByJobId(job.getId())).singleElement()
+			.satisfies((mark) -> assertThat(mark.getTechnologiesFound()).isZero());
+	}
+
+	@Test
+	void aJobWithoutDescriptionIsNotMarked() {
+		Job none = saveJob("A1", null, true);
+		Job empty = saveJob("A2", "", true);
+		Job blank = saveJob("A3", "  \n ", true);
+
+		assertThat(this.linker.linkJob(none.getId(), false)).isFalse();
+		assertThat(this.linker.linkJob(empty.getId(), false)).isFalse();
+		assertThat(this.linker.linkJob(blank.getId(), false)).isFalse();
+
+		assertThat(this.enrichmentRepository.count()).isZero();
+	}
+
+	@Test
+	void aDescriptionThatIsOnlyTagsIsMarkedWithZero() {
+		// It is not empty for the queue (the query cannot read HTML), so it is marked and
+		// leaves the queue
+		Job job = saveJob("A1", "<p></p><br/>", true);
+
+		assertThat(this.linker.linkJob(job.getId(), false)).isFalse();
+
+		assertThat(this.enrichmentRepository.existsByJobIdAndMethod(job.getId(), EnrichmentMethod.TEXT)).isTrue();
+	}
+
+	@Test
+	void aJobThatAlreadyHasTechnologiesFromTheSourceIsNotRead() {
+		Job job = saveJob("A1", "Vaga Java com Docker", true);
+		Technology python = this.technologyRepository.findByNameIgnoreCase("Python").orElseThrow();
+		this.jobTechnologyRepository.save(new JobTechnology(job.getId(), python.getId()));
+
+		assertThat(this.linker.linkJob(job.getId(), false)).isFalse();
+		// force does not change that: the technologies of the source are the truth
+		assertThat(this.linker.linkJob(job.getId(), true)).isFalse();
+
+		assertThat(linkedNames(job)).containsExactly("Python");
+		assertThat(this.enrichmentRepository.count()).isZero();
+	}
+
+	@Test
+	void aMarkedJobIsNotReadAgainUnlessForced() {
+		Job job = saveJob("A1", "Equipe e benefícios", true);
+		this.linker.linkJob(job.getId(), false);
+		// the text changes (what the detail does) and now cites a technology
+		this.jobRepository.save(withDescription(job, "Equipe e Java"));
+
+		assertThat(this.linker.linkJob(job.getId(), false)).isFalse();
+		assertThat(linkedNames(job)).isEmpty();
+
+		assertThat(this.linker.linkJob(job.getId(), true)).isTrue();
+		assertThat(linkedNames(job)).containsExactly("Java");
+		assertThat(this.enrichmentRepository.findByJobId(job.getId())).singleElement()
+			.satisfies((mark) -> assertThat(mark.getTechnologiesFound()).isEqualTo(1));
+	}
+
+	@Test
+	void aJobThatDoesNotExistIsIgnored() {
+		assertThat(this.linker.linkJob(999_999L, false)).isFalse();
+	}
+
+	// ----- the pass over the jobs already saved
+
+	@Test
+	void thePassTakesOnlyActiveJobsWithDescriptionAndNoTechnologyAndNoMark() {
+		Job ready = saveJob("READY", "Java", true);
+		saveJob("NO_TEXT", null, true);
+		saveJob("CLOSED", "Java", false);
+		Job withTechnology = saveJob("TECH", "Java", true);
+		this.jobTechnologyRepository.save(new JobTechnology(withTechnology.getId(),
+				this.technologyRepository.findByNameIgnoreCase("Git").orElseThrow().getId()));
+		Job marked = saveJob("MARKED", "Java", true);
+		this.enrichmentRepository
+			.save(new JobEnrichment(marked.getId(), EnrichmentMethod.TEXT, 0, LocalDateTime.now(this.clock)));
+
+		int linkedJobs = this.linker.linkPending(200, 10);
+
+		assertThat(linkedJobs).isEqualTo(1);
+		assertThat(linkedNames(ready)).containsExactly("Java");
+		assertThat(linkedNames(marked)).isEmpty();
+		assertThat(this.enrichmentRepository.count()).isEqualTo(2);
+	}
+
+	@Test
+	void thePassGoesInBlocksNewestFirstAndEnds() {
+		List<Job> jobs = new ArrayList<>();
+		for (int i = 0; i < 7; i++) {
+			jobs.add(saveJob("J" + i, (i % 2 == 0) ? "Java" : "Sem nada", true));
+		}
+
+		// blocks of 3: 7 jobs = 3 blocks, the last one short; the pass ends by itself
+		int linkedJobs = this.linker.linkPending(3, 100);
+
+		assertThat(linkedJobs).isEqualTo(4);
+		assertThat(this.enrichmentRepository.count()).isEqualTo(7);
+		// second pass: nothing is left, even the jobs where nothing was found
+		assertThat(this.linker.linkPending(3, 100)).isZero();
+		assertThat(this.enrichmentRepository.count()).isEqualTo(7);
+	}
+
+	@Test
+	void theCapOfBlocksLeavesTheRestForTheNextPass() {
+		List<Job> jobs = new ArrayList<>();
+		for (int i = 0; i < 6; i++) {
+			jobs.add(saveJob("J" + i, "Java", true));
+		}
+
+		assertThat(this.linker.linkPending(2, 2)).isEqualTo(4);
+
+		// the 4 newest were read; the 2 oldest wait
+		assertThat(this.enrichmentRepository.existsByJobIdAndMethod(jobs.get(5).getId(), EnrichmentMethod.TEXT))
+			.isTrue();
+		assertThat(this.enrichmentRepository.existsByJobIdAndMethod(jobs.get(2).getId(), EnrichmentMethod.TEXT))
+			.isTrue();
+		assertThat(this.enrichmentRepository.existsByJobIdAndMethod(jobs.get(1).getId(), EnrichmentMethod.TEXT))
+			.isFalse();
+		assertThat(this.linker.linkPending(2, 2)).isEqualTo(2);
+		assertThat(this.linker.linkPending(2, 2)).isZero();
+	}
+
+	// ----- a failure on one job
+
+	@Test
+	void aFailureOnOneJobIsLoggedRolledBackAndTheNextJobsAreRead() {
+		JobEnrichmentRepository failing = mock(JobEnrichmentRepository.class);
+		when(failing.save(any(JobEnrichment.class))).thenThrow(new IllegalStateException("boom"));
+		DescriptionTechnologyLinker broken = new DescriptionTechnologyLinker(this.jobRepository,
+				this.technologyRepository, this.jobTechnologyRepository, failing, this.transactions, this.clock);
+		Job job = saveJob("A1", "Java", true);
+
+		// does not throw
+		assertThat(broken.linkJob(job.getId(), false)).isFalse();
+
+		// the link written before the failure went back with the transaction
+		assertThat(linkedNames(job)).isEmpty();
+	}
+
+	@Test
+	void thePassSurvivesFailuresAndStillEnds() {
+		JobEnrichmentRepository failing = mock(JobEnrichmentRepository.class);
+		when(failing.save(any(JobEnrichment.class))).thenThrow(new IllegalStateException("boom"));
+		DescriptionTechnologyLinker broken = new DescriptionTechnologyLinker(this.jobRepository,
+				this.technologyRepository, this.jobTechnologyRepository, failing, this.transactions, this.clock);
+		for (int i = 0; i < 5; i++) {
+			saveJob("J" + i, "Java", true);
+		}
+
+		// no job gets a mark, yet the paging moves on and the pass does not loop
+		assertThat(broken.linkPending(2, 100)).isZero();
+
+		verify(failing, times(5)).save(any(JobEnrichment.class));
+	}
+
+	// ----- measurement with made-up descriptions
+
+	@Test
+	void measurementOfTenMadeUpDescriptionsWithARealisticTable() {
+		Map<String, Set<String>> expected = new LinkedHashMap<>();
+		expected.put(
+				"Desenvolvedor(a) Back-end Java Jr | TAG. Requisitos: Java, Spring Boot, APIs REST, MySQL, "
+						+ "Git, Docker, AWS e noções de Kotlin.",
+				Set.of("Java", "Spring", "Spring Boot", "REST", "MySQL", "Git", "Docker", "AWS", "Kotlin"));
+		expected.put("<h2>Front-end Jr</h2><ul><li>React e TypeScript</li><li>Git</li></ul>",
+				Set.of("React", "TypeScript", "Git"));
+		expected.put("Estágio em desenvolvimento .NET e C#, banco SQL Server.", Set.of(".NET", "C#", "SQL"));
+		expected.put("Pessoa desenvolvedora Node, PostgreSQL e k8s. Diferencial: Golang.",
+				Set.of("Node.js", "PostgreSQL", "Kubernetes", "Go"));
+		expected.put("Mobile com React Native e Kotlin", Set.of("React", "React Native", "Kotlin"));
+		expected.put("Dev Python júnior, Docker e microserviços.", Set.of("Python", "Docker", "Microserviços"));
+		expected.put("Atuar com JavaScript no Angular, consumindo REST.", Set.of("JavaScript", "Angular", "REST"));
+		expected.put("Ótimo ambiente, VR, VA, plano de saúde e day off de aniversário.", Set.of());
+		expected.put("Vaga de analista de suporte, atendimento a clientes, pacote Office.", Set.of());
+		expected.put("Programação em C embarcado e Go para ferramentas internas.", Set.of());
+
+		int withTechnologies = 0;
+		int technologiesLinked = 0;
+		int expectedTotal = 0;
+		int index = 0;
+		for (Map.Entry<String, Set<String>> entry : expected.entrySet()) {
+			Job job = saveJob("M" + index++, entry.getKey(), true);
+			this.linker.linkJob(job.getId(), false);
+			List<String> names = linkedNames(job);
+			assertThat(names).as(entry.getKey()).containsExactlyInAnyOrderElementsOf(entry.getValue());
+			withTechnologies += names.isEmpty() ? 0 : 1;
+			technologiesLinked += names.size();
+			expectedTotal += entry.getValue().size();
+		}
+
+		System.out.println("MEASUREMENT: " + withTechnologies + " of " + expected.size()
+				+ " made-up jobs got technologies (" + technologiesLinked + " links in total)");
+		assertThat(withTechnologies).isEqualTo(7);
+		assertThat(technologiesLinked).isEqualTo(expectedTotal);
+	}
+
+	// ----- helpers
+
+	/** Saves a job with this description, reads it and returns the names linked. */
+	private List<String> found(String description) {
+		Job job = saveJob("T" + this.sequence, description, true);
+		this.linker.linkJob(job.getId(), false);
+		return linkedNames(job);
+	}
+
+	private List<String> linkedNames(Job job) {
+		return this.jobTechnologyRepository.findByJobId(job.getId())
+			.stream()
+			.map((link) -> this.technologyRepository.findById(link.getTechnologyId()).orElseThrow().getName())
+			.toList();
+	}
+
+	private Job saveJob(String externalId, String description, boolean active) {
+		this.sequence++;
+		return this.jobRepository.save(Job.builder()
+			.source(Source.MEU_PADRINHO)
+			.externalId(externalId + "-" + this.sequence)
+			.title("Title " + externalId)
+			.description(description)
+			.active(active)
+			.syncedAt(LocalDateTime.of(2026, 12, 1, 0, 0))
+			.build());
+	}
+
+	private Job withDescription(Job job, String description) {
+		job.applyDetails(description, null, null, null, null);
+		return job;
+	}
+
+}

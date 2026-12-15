@@ -25,6 +25,11 @@ Enum skill_level {
   ADVANCED
 }
 
+Enum enrichment_method {
+  TEXT
+  AI
+}
+
 Enum job_source {
   MEU_PADRINHO
 }
@@ -175,6 +180,17 @@ Table job_analysis {
   requirements text [not null, note: 'JSON list of requirements the AI found: name, kind (TECHNOLOGY, EXPERIENCE, LANGUAGE, OTHER), required']
   model varchar(100) [not null, note: 'model that wrote it, or source-technologies when the job had no description']
   created_at timestamp [not null]
+}
+
+Table job_enrichment {
+  job_id integer [not null, ref: > job.id]
+  method enrichment_method [not null, note: 'TEXT = technologies read from the description (no AI); AI = analysis by the AI']
+  technologies_found integer [not null, note: 'how many technologies this reading linked to the job; 0 is also a mark (read, nothing found)']
+  created_at timestamp [not null]
+
+  indexes {
+    (job_id, method) [pk]
+  }
 }
 
 Table application_answer {

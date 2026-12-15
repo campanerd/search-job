@@ -250,7 +250,7 @@ class SyncServiceTests {
 		SyncWorker broken = Mockito.mock(SyncWorker.class);
 		Mockito.doThrow(new IllegalStateException("secret detail of the database"))
 			.when(broken)
-			.run(Mockito.anyLong(), Mockito.any(), Mockito.anyList());
+			.run(Mockito.anyLong(), Mockito.any(), Mockito.anyList(), Mockito.anyBoolean());
 		SyncService service = new SyncService(List.<JobSource>of(this.source), this.runRepository, this.filterBuilder,
 				broken, this.verifier, this.executor, this.properties, this.clock);
 

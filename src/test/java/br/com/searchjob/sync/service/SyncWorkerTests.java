@@ -1,5 +1,6 @@
 package br.com.searchjob.sync.service;
 
+import br.com.searchjob.ai.service.JobTechnologyEnricher;
 import br.com.searchjob.job.enums.Source;
 import br.com.searchjob.job.repository.JobRepository;
 import br.com.searchjob.job.repository.JobTechnologyRepository;
@@ -61,6 +62,9 @@ class SyncWorkerTests {
 
 	@Autowired
 	private DescriptionTechnologyLinker linker;
+
+	@Autowired
+	private JobTechnologyEnricher enricher;
 
 	@Autowired
 	private Clock clock;
@@ -186,8 +190,10 @@ class SyncWorkerTests {
 
 	private SyncWorker worker(int maxSearches) {
 		return new SyncWorker(this.runRepository, this.searchRepository, this.jobRepository, this.writer, this.linker,
+				this.enricher,
 				new SyncProperties(maxSearches, Duration.ofMinutes(30), 30, 50, new SyncProperties.Verify(14),
-						new SyncProperties.Schedule(false, "0 0 7 * * *", "")),
+						new SyncProperties.Schedule(false, "0 0 7 * * *", ""),
+						new SyncProperties.AiEnrichment(false, 30, 7)),
 				this.clock);
 	}
 

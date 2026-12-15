@@ -4,6 +4,8 @@ import br.com.searchjob.ai.client.AiClient;
 import br.com.searchjob.ai.client.AiRequest;
 import br.com.searchjob.ai.client.AiResponse;
 
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
 import java.util.ArrayList;
 import java.util.LinkedList;
 import java.util.List;
@@ -22,6 +24,8 @@ public class FakeAiClient implements AiClient {
 
 	private final List<AiRequest> requests = new CopyOnWriteArrayList<>();
 
+	private final List<Boolean> transactionOpenDuringCalls = new CopyOnWriteArrayList<>();
+
 	/** The next call answers with this text (JSON written by the test). */
 	public synchronized void reply(String text) {
 		this.replies.add(text);
@@ -35,10 +39,16 @@ public class FakeAiClient implements AiClient {
 	public synchronized void reset() {
 		this.replies.clear();
 		this.requests.clear();
+		this.transactionOpenDuringCalls.clear();
 	}
 
 	public List<AiRequest> requests() {
 		return new ArrayList<>(this.requests);
+	}
+
+	/** For each call, whether a transaction was open in the calling thread. */
+	public List<Boolean> transactionOpenDuringCalls() {
+		return new ArrayList<>(this.transactionOpenDuringCalls);
 	}
 
 	public AiRequest lastRequest() {
@@ -48,6 +58,7 @@ public class FakeAiClient implements AiClient {
 	@Override
 	public synchronized AiResponse complete(AiRequest request) {
 		this.requests.add(request);
+		this.transactionOpenDuringCalls.add(TransactionSynchronizationManager.isActualTransactionActive());
 		Object next = this.replies.poll();
 		if (next == null) {
 			throw new IllegalStateException("The test queued no reply for this call");

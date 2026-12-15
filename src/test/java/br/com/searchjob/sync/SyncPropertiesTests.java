@@ -25,6 +25,20 @@ class SyncPropertiesTests {
 		assertThat(this.properties.verify().recentDays()).isEqualTo(14);
 		assertThat(this.properties.schedule().enabled()).isFalse();
 		assertThat(this.properties.schedule().cron()).isEqualTo("0 0 7 * * *");
+		assertThat(this.properties.aiEnrichment().enabled()).isFalse();
+		assertThat(this.properties.aiEnrichment().maxPerRun()).isEqualTo(30);
+		assertThat(this.properties.aiEnrichment().maxAgeDays()).isEqualTo(7);
+	}
+
+	@Test
+	void theAiStepNeedsAtLeastOneJobPerRunAndOneDayOfAge() {
+		assertThatThrownBy(() -> new SyncProperties.AiEnrichment(true, 0, 7))
+			.isInstanceOf(IllegalArgumentException.class)
+			.hasMessageContaining("sync.ai-enrichment.max-per-run");
+		assertThatThrownBy(() -> new SyncProperties.AiEnrichment(true, 30, 0))
+			.isInstanceOf(IllegalArgumentException.class)
+			.hasMessageContaining("sync.ai-enrichment.max-age-days");
+		assertThat(new SyncProperties.AiEnrichment(true, 1, 1).maxPerRun()).isEqualTo(1);
 	}
 
 	@Test
@@ -55,7 +69,8 @@ class SyncPropertiesTests {
 
 	private static SyncProperties properties(int searches, int details, int verifications) {
 		return new SyncProperties(searches, Duration.ofMinutes(30), details, verifications,
-				new SyncProperties.Verify(14), new SyncProperties.Schedule(false, "0 0 7 * * *", ""));
+				new SyncProperties.Verify(14), new SyncProperties.Schedule(false, "0 0 7 * * *", ""),
+				new SyncProperties.AiEnrichment(false, 30, 7));
 	}
 
 }

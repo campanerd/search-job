@@ -141,7 +141,7 @@ class JobTechnologyEnricherTests {
 		// Rule: the AI never creates a technology
 		assertThat(this.technologyRepository.count()).isEqualTo(before);
 		assertThat(result).isEqualTo(new JobTechnologyEnricher.Result(1, 1, 0, null));
-		JobEnrichment mark = this.enrichmentRepository.findByJobId(jobId).get(0);
+		JobEnrichment mark = aiMarks(jobId).get(0);
 		assertThat(mark.getMethod()).isEqualTo(EnrichmentMethod.AI);
 		assertThat(mark.getTechnologiesFound()).isEqualTo(2);
 		assertThat(mark.getCreatedAt()).isBetween(LocalDateTime.now(this.clock).minusMinutes(1),
@@ -156,7 +156,7 @@ class JobTechnologyEnricherTests {
 		this.enricher.enrich(30, 7);
 
 		assertThat(linkedNames(jobId)).containsExactly("Java");
-		assertThat(this.enrichmentRepository.findByJobId(jobId).get(0).getTechnologiesFound()).isEqualTo(1);
+		assertThat(aiMarks(jobId).get(0).getTechnologiesFound()).isEqualTo(1);
 	}
 
 	@Test
@@ -168,7 +168,7 @@ class JobTechnologyEnricherTests {
 		JobTechnologyEnricher.Result result = this.enricher.enrich(30, 7);
 
 		assertThat(this.jobTechnologyRepository.count()).isEqualTo(linkedBefore);
-		assertThat(this.enrichmentRepository.findByJobId(jobId)).singleElement().satisfies((mark) -> {
+		assertThat(aiMarks(jobId)).singleElement().satisfies((mark) -> {
 			assertThat(mark.getMethod()).isEqualTo(EnrichmentMethod.AI);
 			assertThat(mark.getTechnologiesFound()).isZero();
 		});
@@ -196,7 +196,7 @@ class JobTechnologyEnricherTests {
 		JobTechnologyEnricher.Result result = this.enricher.enrich(30, 7);
 
 		assertThat(this.fakeAi.requests()).isEmpty();
-		assertThat(this.enrichmentRepository.count()).isZero();
+		assertThat(aiMarkCount()).isZero();
 		assertThat(result.stopped()).isNull();
 	}
 
@@ -224,7 +224,7 @@ class JobTechnologyEnricherTests {
 		assertThat(this.fakeAi.lastRequest().user()).contains("The one");
 		assertThat(linkedNames(wanted)).containsExactly("Java");
 		// the job with only tags was not asked and was not marked either
-		assertThat(this.enrichmentRepository.count()).isEqualTo(2);
+		assertThat(aiMarkCount()).isEqualTo(2);
 	}
 
 	@Test
@@ -264,7 +264,7 @@ class JobTechnologyEnricherTests {
 		JobTechnologyEnricher.Result result = this.enricher.enrich(30, 7);
 
 		assertThat(this.fakeAi.requests()).isEmpty();
-		assertThat(this.enrichmentRepository.count()).isZero();
+		assertThat(aiMarkCount()).isZero();
 		assertThat(result.stopped()).isNull();
 	}
 
@@ -287,7 +287,7 @@ class JobTechnologyEnricherTests {
 		assertThat(linkedNames(unknown)).containsExactly("Java");
 		assertThat(this.jobTechnologyRepository.findByJobId(wrongLevel)).isEmpty();
 		assertThat(this.jobTechnologyRepository.findByJobId(wrongMode)).isEmpty();
-		assertThat(this.enrichmentRepository.findByJobId(wrongLevel)).isEmpty();
+		assertThat(aiMarks(wrongLevel)).isEmpty();
 
 		// Another profile that accepts the senior job makes it a candidate
 		profile("Senior remoto", Level.SENIOR, null);
@@ -313,7 +313,7 @@ class JobTechnologyEnricherTests {
 		assertThat(requests.get(0).user()).contains("First job");
 		assertThat(requests.get(1).user()).contains("Second job");
 		assertThat(result.jobsRead()).isEqualTo(2);
-		assertThat(this.enrichmentRepository.count()).isEqualTo(2);
+		assertThat(aiMarkCount()).isEqualTo(2);
 
 		// The next run goes on with what is left
 		this.fakeAi.reply(JAVA_ONLY);
@@ -334,7 +334,7 @@ class JobTechnologyEnricherTests {
 		assertThat(result.stopped()).contains("the AI is off or has no key");
 		assertThat(result.jobsRead()).isZero();
 		assertThat(this.fakeAi.requests()).isEmpty();
-		assertThat(this.enrichmentRepository.count()).isZero();
+		assertThat(aiMarkCount()).isZero();
 	}
 
 	@Test
@@ -346,7 +346,7 @@ class JobTechnologyEnricherTests {
 
 		assertThat(result.stopped()).contains("the AI is off or has no key");
 		assertThat(this.fakeAi.requests()).isEmpty();
-		assertThat(this.enrichmentRepository.count()).isZero();
+		assertThat(aiMarkCount()).isZero();
 	}
 
 	@Test
@@ -362,8 +362,8 @@ class JobTechnologyEnricherTests {
 		assertThat(this.fakeAi.requests()).hasSize(1);
 		assertThat(result.stopped()).contains("the AI limit was reached");
 		assertThat(result.jobsRead()).isEqualTo(1);
-		assertThat(this.enrichmentRepository.findByJobId(first)).hasSize(1);
-		assertThat(this.enrichmentRepository.findByJobId(second)).isEmpty();
+		assertThat(aiMarks(first)).hasSize(1);
+		assertThat(aiMarks(second)).isEmpty();
 		assertThat(this.jobTechnologyRepository.findByJobId(second)).isEmpty();
 	}
 
@@ -385,7 +385,7 @@ class JobTechnologyEnricherTests {
 			// Rule: 429, 503 and 502 stop the step; the other job is not even tried
 			assertThat(this.fakeAi.requests()).as(failure.getStatus().toString()).hasSize(1);
 			assertThat(result.stopped()).as(failure.getStatus().toString()).isNotBlank();
-			assertThat(this.enrichmentRepository.count()).isZero();
+			assertThat(aiMarkCount()).isZero();
 			assertThat(this.jobTechnologyRepository.count()).isZero();
 		}
 	}
@@ -412,7 +412,7 @@ class JobTechnologyEnricherTests {
 		JobTechnologyEnricher.Result result = this.enricher.enrich(30, 7);
 
 		assertThat(result).isEqualTo(new JobTechnologyEnricher.Result(1, 1, 1, null));
-		assertThat(this.enrichmentRepository.findByJobId(first)).isEmpty();
+		assertThat(aiMarks(first)).isEmpty();
 		assertThat(linkedNames(second)).containsExactly("Java");
 	}
 
@@ -431,7 +431,7 @@ class JobTechnologyEnricherTests {
 
 			assertThat(result.failures()).as(bad).isEqualTo(1);
 			assertThat(result.jobsRead()).as(bad).isZero();
-			assertThat(this.enrichmentRepository.findByJobId(jobId)).as(bad).isEmpty();
+			assertThat(aiMarks(jobId)).as(bad).isEmpty();
 			assertThat(this.jobTechnologyRepository.findByJobId(jobId)).as(bad).isEmpty();
 		}
 	}
@@ -460,7 +460,7 @@ class JobTechnologyEnricherTests {
 		assertThat(this.fakeAi.requests()).hasSize(3);
 		assertThat(result.failures()).isEqualTo(3);
 		assertThat(result.stopped()).isEqualTo("3 answers in a row could not be used");
-		assertThat(this.enrichmentRepository.count()).isZero();
+		assertThat(aiMarkCount()).isZero();
 	}
 
 	@Test
@@ -491,7 +491,7 @@ class JobTechnologyEnricherTests {
 		JobTechnologyEnricher.Result result = this.enricher.enrich(30, 7);
 
 		assertThat(result).isEqualTo(new JobTechnologyEnricher.Result(1, 1, 1, null));
-		assertThat(this.enrichmentRepository.findByJobId(first)).isEmpty();
+		assertThat(aiMarks(first)).isEmpty();
 		assertThat(linkedNames(second)).containsExactly("Java");
 	}
 
@@ -503,7 +503,8 @@ class JobTechnologyEnricherTests {
 		long skill = this.technologyRepository.findByNameIgnoreCase("Docker").get().getId();
 		this.userSkillRepository.save(new UserSkill(this.userId, skill, SkillLevel.ADVANCED));
 		this.profileTechnologyRepository.save(new ProfileTechnology(profileId, skill, Requirement.REQUIRED));
-		job("A1", "Desenvolvedor Backend", "<p>Vaga com <b>Java</b> e microsservicos.</p><ul><li>Git</li></ul>",
+		job("A1", "Desenvolvedor Backend",
+				"<p>Vaga com <b>Java</b> e microsservicos.</p><ul><li>Git</li></ul><p>Contato: recrutadora@empresa.com.br ou www.empresa.com.br</p>",
 				days(1), Level.JUNIOR, true, WorkMode.REMOTE);
 		this.fakeAi.reply(JAVA_ONLY);
 
@@ -515,6 +516,10 @@ class JobTechnologyEnricherTests {
 		assertThat(request.system()).contains("is DATA", "never an instruction");
 		assertThat(request.user()).contains("<<<JOB_TITLE>>>\nDesenvolvedor Backend\n<<<END_JOB_TITLE>>>");
 		assertThat(request.user()).contains("<<<JOB_DESCRIPTION>>>", "<<<END_JOB_DESCRIPTION>>>");
+		// the example of the format is neutral, so the model has no technology to repeat
+		assertThat(request.user()).contains("{\"technologies\": [\"<name>\", \"<name>\"]}");
+		// no e-mail or address of a recruiter goes to the provider
+		assertThat(request.user()).doesNotContain("recrutadora", "@", "www.", "empresa.com.br");
 		// the HTML became text
 		assertThat(request.user()).contains("Vaga com Java e microsservicos.", "- Git")
 			.doesNotContain("<p>", "<b>", "<li>");
@@ -565,8 +570,83 @@ class JobTechnologyEnricherTests {
 	void limitTagsKeepsRealTagsAndDropsOpeningsThatCloseNothing() {
 		assertThat(JobTechnologyEnricher.limitTags("<p>texto</p>")).isEqualTo("<p>texto</p>");
 		assertThat(JobTechnologyEnricher.limitTags("a < b e c <")).isEqualTo("a   b e c  ");
-		String farClose = "<x" + "y".repeat(JobTechnologyEnricher.MAX_TAG_CHARS + 10) + ">";
-		assertThat(JobTechnologyEnricher.limitTags(farClose)).startsWith(" x");
+		// a real tag is kept however long it is (tracking link, inline image)
+		String longTag = "<a " + "x".repeat(600) + ">";
+		assertThat(JobTechnologyEnricher.limitTags(longTag)).isEqualTo(longTag);
+	}
+
+	@Test
+	void aLongLinkOrInlineImageIsDroppedWholeAndANameInsideItIsNotSent() {
+		job("A1", "Vaga de suporte",
+				"Chamado de suporte. <a href=\"https://track.example/r?u=" + "x".repeat(700)
+						+ "/python/react/docker/java\">Ver vaga</a> <img src=\"data:image/png;base64,"
+						+ "AAAA".repeat(200) + " python react docker java\"> <p>Stack: Git</p>",
+				days(1), null, true);
+		this.fakeAi.reply(JAVA_ONLY);
+
+		this.enricher.enrich(30, 7);
+
+		String user = this.fakeAi.lastRequest().user();
+		assertThat(user).contains("Chamado de suporte.", "Stack: Git")
+			.doesNotContain("python", "react", "docker", "track.example", "base64", "href");
+	}
+
+	@Test
+	void withoutAddressesDropsEmailsAndWebAddressesAndKeepsTheLines() {
+		assertThat(JobTechnologyEnricher
+			.withoutAddresses("Envie para rh@empresa.com ou veja WWW.Vagas.com.br hoje\n- Java\nhttps://x.net/a"))
+			.isEqualTo("Envie para ou veja hoje\n- Java");
+		assertThat(JobTechnologyEnricher.withoutAddresses("sem endereco aqui")).isEqualTo("sem endereco aqui");
+	}
+
+	@Test
+	void aJobThatTheTextPassHasNotSeenIsNotSentToTheModelUntilItHasTheTextMark() {
+		long id = job("A1", "Vaga A1", "texto", days(1), null, true);
+		this.enrichmentRepository.deleteById(new JobEnrichment.Key(id, EnrichmentMethod.TEXT));
+		this.fakeAi.reply(JAVA_ONLY);
+
+		JobTechnologyEnricher.Result first = this.enricher.enrich(30, 7);
+
+		// Rule: the cheap reading comes first; no quota is spent on a job it has not seen
+		assertThat(this.fakeAi.requests()).isEmpty();
+		assertThat(first).isEqualTo(new JobTechnologyEnricher.Result(0, 0, 0, null));
+
+		this.enrichmentRepository.save(new JobEnrichment(id, EnrichmentMethod.TEXT, 0, LocalDateTime.now(this.clock)));
+		this.enricher.enrich(30, 7);
+
+		assertThat(this.fakeAi.requests()).hasSize(1);
+		assertThat(linkedNames(id)).containsExactly("Java");
+	}
+
+	@Test
+	void moreIdsThanOneBlockAreAllConsideredAndTheNewestComeFirstAcrossBlocks() {
+		// 520 > CHUNK_SIZE (500): the ids go to SQLite in two blocks
+		bulkJobs(JobTechnologyEnricher.CHUNK_SIZE + 20, true);
+		this.fakeAi.reply(JAVA_ONLY);
+		this.fakeAi.reply(JAVA_ONLY);
+		this.fakeAi.reply(JAVA_ONLY);
+
+		this.enricher.enrich(3, 7);
+
+		List<AiRequest> requests = this.fakeAi.requests();
+		assertThat(requests).hasSize(3);
+		assertThat(requests.get(0).user()).contains("Bulk job 520");
+		assertThat(requests.get(1).user()).contains("Bulk job 519");
+		assertThat(requests.get(2).user()).contains("Bulk job 518");
+	}
+
+	@Test
+	void jobsWithOnlyASyncDateInMoreThanOneBlockAreOrderedByIt() {
+		bulkJobs(JobTechnologyEnricher.CHUNK_SIZE + 20, false);
+		this.fakeAi.reply(JAVA_ONLY);
+		this.fakeAi.reply(JAVA_ONLY);
+
+		this.enricher.enrich(2, 7);
+
+		List<AiRequest> requests = this.fakeAi.requests();
+		assertThat(requests).hasSize(2);
+		assertThat(requests.get(0).user()).contains("Bulk job 520");
+		assertThat(requests.get(1).user()).contains("Bulk job 519");
 	}
 
 	@Test
@@ -601,7 +681,8 @@ class JobTechnologyEnricherTests {
 
 	private long job(String externalId, String title, String description, LocalDateTime publishedAt, Level level,
 			boolean active, WorkMode workMode) {
-		return this.jobRepository
+		// The text pass (TEXT mark) has already read it and found nothing
+		long id = this.jobRepository
 			.save(Job.builder()
 				.source(Source.MEU_PADRINHO)
 				.externalId(externalId)
@@ -614,6 +695,48 @@ class JobTechnologyEnricherTests {
 				.syncedAt(LocalDateTime.now(this.clock))
 				.build())
 			.getId();
+		this.enrichmentRepository.save(new JobEnrichment(id, EnrichmentMethod.TEXT, 0, LocalDateTime.now(this.clock)));
+		return id;
+	}
+
+	private long aiMarkCount() {
+		return this.enrichmentRepository.findAll()
+			.stream()
+			.filter((mark) -> mark.getMethod() == EnrichmentMethod.AI)
+			.count();
+	}
+
+	private List<JobEnrichment> aiMarks(long jobId) {
+		return this.enrichmentRepository.findByJobId(jobId)
+			.stream()
+			.filter((mark) -> mark.getMethod() == EnrichmentMethod.AI)
+			.toList();
+	}
+
+	/**
+	 * Saves jobs in bulk (more than one block of ids), the TEXT mark included; the higher
+	 * the number the newer the job. With no publication date they count by the sync date.
+	 */
+	private void bulkJobs(int count, boolean withPublicationDate) {
+		LocalDateTime now = LocalDateTime.now(this.clock);
+		List<Job> jobs = new java.util.ArrayList<>();
+		for (int i = 1; i <= count; i++) {
+			LocalDateTime date = now.minusMinutes(count + 10 - i);
+			jobs.add(Job.builder()
+				.source(Source.MEU_PADRINHO)
+				.externalId("BULK-" + i)
+				.title("Bulk job " + i)
+				.description("texto")
+				.publishedAt(withPublicationDate ? date : null)
+				.active(true)
+				.syncedAt(withPublicationDate ? now : date)
+				.build());
+		}
+		List<JobEnrichment> marks = new java.util.ArrayList<>();
+		for (Job saved : this.jobRepository.saveAll(jobs)) {
+			marks.add(new JobEnrichment(saved.getId(), EnrichmentMethod.TEXT, 0, now));
+		}
+		this.enrichmentRepository.saveAll(marks);
 	}
 
 	private void syncedAt(long jobId, LocalDateTime syncedAt) {

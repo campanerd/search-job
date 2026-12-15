@@ -282,6 +282,8 @@ class SyncAiEnrichmentTests {
 		long id = this.jobRepository
 			.save(savedJob("OLD1", "Experiencia com Springboot", LocalDateTime.now(this.clock).minusDays(1)))
 			.getId();
+		// an earlier run already did the text pass (this one fails before it)
+		this.enrichmentRepository.save(new JobEnrichment(id, EnrichmentMethod.TEXT, 0, LocalDateTime.now(this.clock)));
 		this.source.respondWith((filter) -> {
 			throw new JobSourceException("the source is down");
 		});
@@ -296,12 +298,13 @@ class SyncAiEnrichmentTests {
 	}
 
 	@Test
-	void withoutTheFlagTheRunDoesNotDoTheAiStep() {
+	void theRunWithoutTheFlagDoesNotDoTheAiStepAndThatIsTheDefault() {
 		this.source.alwaysRespondWith(new JobSearchResult(List.of(newJob("A1", "Experiencia com Springboot", 1)), 1));
 		SyncWorker worker = worker(true, 30);
 		SyncRun created = this.runRepository.save(new SyncRun(Source.MEU_PADRINHO, LocalDateTime.now(this.clock)));
 
-		worker.run(created.getId(), this.source, List.of(JobFilter.empty()), false);
+		// the run of three arguments is the one without the AI step
+		worker.run(created.getId(), this.source, List.of(JobFilter.empty()));
 
 		assertThat(this.fakeAi.requests()).isEmpty();
 		assertThat(this.runRepository.findById(created.getId()).orElseThrow().getMessage())
@@ -338,7 +341,7 @@ class SyncAiEnrichmentTests {
 
 	private SyncRun run(SyncWorker worker) {
 		SyncRun created = this.runRepository.save(new SyncRun(Source.MEU_PADRINHO, LocalDateTime.now(this.clock)));
-		worker.run(created.getId(), this.source, List.of(JobFilter.empty()));
+		worker.run(created.getId(), this.source, List.of(JobFilter.empty()), true);
 		return this.runRepository.findById(created.getId()).orElseThrow();
 	}
 

@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Links to a job the technologies its description mentions (enrichment method TEXT, no
@@ -66,9 +67,11 @@ import java.util.Set;
  * salary".</li>
  * <li>Before any name is searched, every piece of the text without spaces that has "@",
  * "://" or "www." (an e-mail or a web address: "rh@java.com.br", "https://x.net",
- * "www.vagas.net") is dropped, so a name inside an address is not a mention. A domain
- * written without "www." or a scheme ("empresa.net/carreiras") is not recognized and can
- * still link ".NET".</li>
+ * "www.vagas.net") is replaced by a mark that is not a name (what is next to it, between
+ * commas or parentheses, stays), so a name inside an address is not a mention and two
+ * words around an address are not joined ("React https://x.com Native" is not "React
+ * Native"). A domain written without "www." or a scheme ("empresa.net/carreiras") is not
+ * recognized and can still link ".NET".</li>
  * <li>{@link #ALIASES}: the few ways of writing a technology that the rule cannot see
  * ("NodeJS", "k8s"). An alias only links when its target already exists in the table.
  * "node" alone is not an alias ("Kubernetes node" is not Node.js).</li>
@@ -91,7 +94,10 @@ public class DescriptionTechnologyLinker {
 	 */
 	static final int MAX_TEXT_CHARS = 60_000;
 
-	/** The raw HTML is cut to this before it becomes text (tags take characters). */
+	/**
+	 * The raw HTML is cut to this before it becomes text (a limit on the size, tags take
+	 * characters).
+	 */
 	static final int MAX_HTML_CHARS = MAX_TEXT_CHARS * 4;
 
 	/**
@@ -101,6 +107,15 @@ public class DescriptionTechnologyLinker {
 	 */
 	static final Map<String, String> ALIASES = Map.of("nodejs", "Node.js", "reactjs", "React", "postgres", "PostgreSQL",
 			"k8s", "Kubernetes", "golang", "Go", "dotnet", ".NET", "dot net", ".NET");
+
+	/**
+	 * Put where an address was: a word (the words of a text come apart at anything that
+	 * is not a letter or digit, so a sign would not separate the words around it) that is
+	 * not the name of a technology.
+	 */
+	static final String ADDRESS_MARK = " xxaddressxx ";
+
+	private static final Pattern ADDRESS_SEPARATORS = Pattern.compile("[,;()<>\\[\\]\"']");
 
 	private static final List<Alias> ALIAS_LIST = ALIASES.entrySet()
 		.stream()
@@ -170,7 +185,7 @@ public class DescriptionTechnologyLinker {
 			// No transaction is open from here to the write: the conversion and the
 			// search
 			// take a time that depends on a text we do not control
-			String text = PromptText.htmlToText(limitTags(PromptText.cut(html, MAX_HTML_CHARS)), MAX_TEXT_CHARS);
+			String text = PromptText.htmlToText(PromptText.cut(html, MAX_HTML_CHARS), MAX_TEXT_CHARS);
 			Set<Long> found = text.isBlank() ? Set.of() : names.get().find(text);
 			Integer linked = this.transactions.execute((status) -> write(jobId, found));
 			return (linked == null) ? 0 : linked;
@@ -211,29 +226,6 @@ public class DescriptionTechnologyLinker {
 		this.enrichmentRepository
 			.save(new JobEnrichment(jobId, EnrichmentMethod.TEXT, found.size(), LocalDateTime.now(this.clock)));
 		return found.size();
-	}
-
-	/**
-	 * Turns into a space every less-than sign that has no greater-than sign anywhere
-	 * after it, in one pass (run it after cutting the HTML, so a cut in the middle of a
-	 * tag is covered). The tag patterns of {@link PromptText} look for the closing sign
-	 * from each opening one: when there is one they stop at it, however far (a long
-	 * tracking link or an inline image is a real tag and is dropped whole), but with many
-	 * openings and no closing sign at all they take a time that grows with the square of
-	 * the text.
-	 */
-	static String limitTags(String html) {
-		char[] chars = html.toCharArray();
-		int nextClose = -1;
-		for (int i = chars.length - 1; i >= 0; i--) {
-			if (chars[i] == '>') {
-				nextClose = i;
-			}
-			else if (chars[i] == '<' && nextClose < 0) {
-				chars[i] = ' ';
-			}
-		}
-		return new String(chars);
 	}
 
 	private record Alias(List<String> words, String phrase, String target) {
@@ -316,18 +308,29 @@ public class DescriptionTechnologyLinker {
 		}
 
 		/**
-		 * Drops the pieces of the text without spaces that are an e-mail or a web
-		 * address.
+		 * Replaces every e-mail or web address by {@link #ADDRESS_MARK}. The text is cut
+		 * at the spaces; in a piece that has an address, it is cut again at commas,
+		 * semicolons, parentheses, brackets and quotes, and only the parts that are
+		 * addresses are replaced ("Stack:Java,Docker;contato:rh@x.com" keeps Java and
+		 * Docker). Linear in the length.
 		 */
 		private static String withoutAddresses(String text) {
-			StringBuilder kept = new StringBuilder();
+			StringBuilder kept = new StringBuilder(text.length());
 			for (String piece : text.split("\\s+")) {
-				String lower = piece.toLowerCase(Locale.ROOT);
-				if (!lower.contains("@") && !lower.contains("://") && !lower.contains("www.")) {
+				if (!isAddress(piece)) {
 					kept.append(piece).append(' ');
+					continue;
+				}
+				for (String part : ADDRESS_SEPARATORS.split(piece)) {
+					kept.append(isAddress(part) ? ADDRESS_MARK : " " + part + " ");
 				}
 			}
 			return kept.toString();
+		}
+
+		private static boolean isAddress(String piece) {
+			String lower = piece.toLowerCase(Locale.ROOT);
+			return lower.contains("@") || lower.contains("://") || lower.contains("www.");
 		}
 
 		/** The literal, not followed by a letter or digit (".net" yes, ".netty" no). */

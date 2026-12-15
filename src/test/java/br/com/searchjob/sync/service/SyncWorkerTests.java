@@ -60,6 +60,9 @@ class SyncWorkerTests {
 	private SyncJobWriter writer;
 
 	@Autowired
+	private DescriptionTechnologyLinker linker;
+
+	@Autowired
 	private Clock clock;
 
 	@BeforeEach
@@ -182,7 +185,7 @@ class SyncWorkerTests {
 	}
 
 	private SyncWorker worker(int maxSearches) {
-		return new SyncWorker(this.runRepository, this.searchRepository, this.jobRepository, this.writer,
+		return new SyncWorker(this.runRepository, this.searchRepository, this.jobRepository, this.writer, this.linker,
 				new SyncProperties(maxSearches, Duration.ofMinutes(30), 30, 50, new SyncProperties.Verify(14),
 						new SyncProperties.Schedule(false, "0 0 7 * * *", "")),
 				this.clock);

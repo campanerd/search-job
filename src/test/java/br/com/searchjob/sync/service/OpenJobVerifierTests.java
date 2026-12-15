@@ -417,7 +417,8 @@ class OpenJobVerifierTests {
 
 	private OpenJobVerifier verifier(int maxVerifications, int recentDays) {
 		SyncProperties properties = new SyncProperties(20, Duration.ofMinutes(30), 30, maxVerifications,
-				new SyncProperties.Verify(recentDays), new SyncProperties.Schedule(false, "0 0 7 * * *", ""));
+				new SyncProperties.Verify(recentDays), new SyncProperties.Schedule(false, "0 0 7 * * *", ""),
+				new SyncProperties.AiEnrichment(false, 30, 7));
 		OpenJobPicker picker = new OpenJobPicker(this.applicationRepository, this.profileRepository,
 				this.profileJobSearch, this.jobRepository, properties, this.clock);
 		return new OpenJobVerifier(this.runRepository, picker, this.writer, properties, this.clock);

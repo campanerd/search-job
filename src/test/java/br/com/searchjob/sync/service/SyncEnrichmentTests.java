@@ -1,5 +1,6 @@
 package br.com.searchjob.sync.service;
 
+import br.com.searchjob.ai.service.JobTechnologyEnricher;
 import br.com.searchjob.job.enums.EnrichmentMethod;
 import br.com.searchjob.job.enums.Source;
 import br.com.searchjob.job.model.Job;
@@ -75,6 +76,9 @@ class SyncEnrichmentTests {
 
 	@Autowired
 	private DescriptionTechnologyLinker linker;
+
+	@Autowired
+	private JobTechnologyEnricher enricher;
 
 	@Autowired
 	private TransactionTemplate transactions;
@@ -318,8 +322,10 @@ class SyncEnrichmentTests {
 
 	private Runner worker(DescriptionTechnologyLinker linkerToUse) {
 		return new Runner(new SyncWorker(this.runRepository, this.searchRepository, this.jobRepository, this.writer,
-				linkerToUse, new SyncProperties(20, Duration.ofMinutes(30), 30, 50, new SyncProperties.Verify(14),
-						new SyncProperties.Schedule(false, "0 0 7 * * *", "")),
+				linkerToUse, this.enricher,
+				new SyncProperties(20, Duration.ofMinutes(30), 30, 50, new SyncProperties.Verify(14),
+						new SyncProperties.Schedule(false, "0 0 7 * * *", ""),
+						new SyncProperties.AiEnrichment(false, 30, 7)),
 				this.clock));
 	}
 

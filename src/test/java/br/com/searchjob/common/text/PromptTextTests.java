@@ -2,7 +2,10 @@ package br.com.searchjob.common.text;
 
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 class PromptTextTests {
 
@@ -27,6 +30,45 @@ class PromptTextTests {
 	void anUnclosedScriptOrTagIsDropped() {
 		assertThat(PromptText.htmlToText("Texto <script>alert(1)", 1000)).isEqualTo("Texto");
 		assertThat(PromptText.htmlToText("Texto <img src=x onerror=alert(1)", 1000)).isEqualTo("Texto");
+	}
+
+	@Test
+	void onlyTheLastFragmentOfAnOpenTagIsDroppedAndTheTextBeforeItIsKept() {
+		assertThat(PromptText.htmlToText("antes <a depois", 1000)).isEqualTo("antes");
+		assertThat(PromptText.htmlToText("x <a y <b z", 1000)).isEqualTo("x <a y");
+		assertThat(PromptText.stripTags("x <a y <b z")).isEqualTo("x <a y");
+		assertThat(PromptText.htmlToText("3 < 5 e <b>ok</b>", 1000)).isEqualTo("3 < 5 e ok");
+	}
+
+	@Test
+	void blockTagsKeepTheirMeaningAndLookAlikesAreJustTags() {
+		assertThat(PromptText.htmlToText("a< br>b", 1000)).isEqualTo("a\nb");
+		assertThat(PromptText.htmlToText("a<BR/>b</DIV>c<LI class=x>d", 1000)).isEqualTo("a\nb\nc\n- d");
+		// "pre" and "brx" are not "p" and "br": dropped, no line break
+		assertThat(PromptText.htmlToText("a</pre>b<brx>c<p>d", 1000)).isEqualTo("abcd");
+	}
+
+	@Test
+	void hostileTextWithManyOpenTagsIsConvertedInLinearTime() {
+		// "<a " repeated with no closing sign, alone or followed by a tag that is
+		// converted
+		// (those used to take the closing sign away from the open ones: 3 s for 20
+		// thousand,
+		// 45 s for 79 thousand)
+		int n = 79_000;
+		assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
+			for (String ending : new String[] { "", "<br>", "</p>", "<li>", "<script>", "<style>x" }) {
+				assertThat(PromptText.htmlToText("ok " + "<a ".repeat(n) + ending, 1000)).startsWith("ok");
+				assertThat(PromptText.stripTags("ok " + "<a ".repeat(n) + ending)).startsWith("ok");
+			}
+			assertThat(PromptText.htmlToText("ok " + "<br ".repeat(n), 1000)).startsWith("ok");
+			assertThat(PromptText.htmlToText("ok " + "<li ".repeat(n), 1000)).startsWith("ok");
+			assertThat(PromptText.htmlToText("ok " + "<script ".repeat(n), 1000)).isEqualTo("ok");
+			assertThat(PromptText.htmlToText("ok " + "<style ".repeat(n), 1000)).isEqualTo("ok");
+			assertThat(PromptText.htmlToText("ok " + "&".repeat(3 * n), 1000)).startsWith("ok");
+			assertThat(PromptText.htmlToText("ok " + ("< " + " ".repeat(40)).repeat(n / 10), 1000)).startsWith("ok");
+			assertThat(PromptText.htmlToText("<script>" + "</script ".repeat(n), 1000)).isEmpty();
+		});
 	}
 
 	@Test

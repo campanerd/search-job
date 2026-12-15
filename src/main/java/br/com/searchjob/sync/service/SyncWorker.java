@@ -78,11 +78,11 @@ public class SyncWorker {
 	private final Clock clock;
 
 	/**
-	 * Runs the work of one source, with the last step (the AI reading the technologies of
-	 * the jobs that still have none) included.
+	 * Runs the work of one source, without the AI step: that one is of the whole
+	 * execution, not of one source (see the other {@code run}).
 	 */
 	public void run(Long runId, JobSource source, List<JobFilter> filters) {
-		run(runId, source, filters, true);
+		run(runId, source, filters, false);
 	}
 
 	/**

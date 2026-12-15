@@ -34,6 +34,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -43,10 +44,12 @@ import java.util.Set;
  * (method TEXT) found none. The sync calls it once per execution, after the reading of
  * the descriptions.
  * <p>
- * Which jobs: active, with a description, with no {@code job_technology} row, no AI mark,
- * published in the last {@code maxAgeDays} days (a job with no publication date counts by
- * its sync date) and that pass the attribute filters of at least one profile (level,
- * area, work mode and the others, the same rules as the job search of the profile, see
+ * Which jobs: active, with a description, with no {@code job_technology} row, already
+ * read by the text pass (mark TEXT, so the cheap reading comes first and no quota is
+ * spent on a job it has not seen), no AI mark, published in the last {@code maxAgeDays}
+ * days (a job with no publication date counts by its sync date) and that pass the
+ * attribute filters of at least one profile (level, area, work mode and the others, the
+ * same rules as the job search of the profile, see
  * {@link ProfileJobSearch#matchingJobIds}: a job with an empty field is not cut). Newest
  * first, at most {@code maxJobs} calls to the model.
  * <p>
@@ -55,7 +58,12 @@ import java.util.Set;
  * profiles, the skills or the users. What comes back is never trusted: it must be a JSON
  * object with a short list of names, and only names that already exist in the
  * {@code technology} table (ignoring case and accents) are linked; the others are dropped
- * and nothing is created.
+ * and nothing is created. Known limitation: the comparison is by equality, so a name the
+ * model writes differently from the table ("NodeJS" for "Node.js", "Springboot" for
+ * "Spring Boot", "Postgres" for "PostgreSQL") is lost, and the job is marked anyway.
+ * <p>
+ * Pieces of the text that are an e-mail or a web address are dropped before sending (no
+ * contact of a recruiter goes to the provider).
  * <p>
  * A job is tried once. A valid answer (even with no technology in it) is marked in
  * {@code job_enrichment}, so the next run does not ask again. An answer that cannot be
@@ -92,11 +100,6 @@ public class JobTechnologyEnricher {
 	 * The raw text is cut to this many times the limit of the model before the tags go.
 	 */
 	private static final int HTML_FACTOR = 4;
-
-	/**
-	 * A "&lt;" with no "&gt;" within this many characters is not a tag, see limitTags.
-	 */
-	static final int MAX_TAG_CHARS = 500;
 
 	private final JobRepository jobRepository;
 
@@ -224,7 +227,7 @@ public class JobTechnologyEnricher {
 		List<Long> all = new ArrayList<>(matching);
 		List<Recency> unread = new ArrayList<>();
 		for (int start = 0; start < all.size(); start += CHUNK_SIZE) {
-			unread.addAll(this.jobRepository.findWithoutTechnologiesAmong(EnrichmentMethod.AI,
+			unread.addAll(this.jobRepository.findWithoutTechnologiesAmong(EnrichmentMethod.TEXT, EnrichmentMethod.AI,
 					all.subList(start, Math.min(start + CHUNK_SIZE, all.size()))));
 		}
 		return unread.stream()
@@ -252,7 +255,7 @@ public class JobTechnologyEnricher {
 		String user = """
 				Task: list the technologies named in the job posting below.
 				Answer with this JSON and nothing else:
-				{"technologies": ["Java", "Spring Boot", "PostgreSQL"]}
+				{"technologies": ["<name>", "<name>"]}
 				- Technologies are programming languages, frameworks, libraries, databases, cloud platforms and tools.
 				- Write each name in its usual official form (for example "Node.js", "PostgreSQL", ".NET", "JavaScript"), one item per technology, no repeats. Do not translate names.
 				- Use only what the posting says; do not add technologies from your own knowledge. Do not list spoken languages, degrees, soft skills or methodologies.
@@ -270,7 +273,36 @@ public class JobTechnologyEnricher {
 
 	private String toText(String html) {
 		int max = this.gateway.maxInputChars();
-		return PromptText.htmlToText(limitTags(PromptText.cut(html, max * HTML_FACTOR)), max);
+		String text = PromptText.htmlToText(limitTags(PromptText.cut(html, max * HTML_FACTOR)), max);
+		return withoutAddresses(text);
+	}
+
+	/**
+	 * Drops the pieces of the text (between spaces) that are an e-mail or a web address
+	 * ("@", "://" or "www."), so no contact of a recruiter goes to the provider. The line
+	 * breaks stay. A domain written with no "www." or scheme is not recognized.
+	 */
+	static String withoutAddresses(String text) {
+		StringBuilder kept = new StringBuilder();
+		String[] lines = text.split("\n", -1);
+		for (int i = 0; i < lines.length; i++) {
+			if (i > 0) {
+				kept.append('\n');
+			}
+			boolean first = true;
+			for (String piece : lines[i].split(" ")) {
+				String lower = piece.toLowerCase(Locale.ROOT);
+				if (lower.contains("@") || lower.contains("://") || lower.contains("www.")) {
+					continue;
+				}
+				if (!first) {
+					kept.append(' ');
+				}
+				kept.append(piece);
+				first = false;
+			}
+		}
+		return kept.toString().strip();
 	}
 
 	/**
@@ -337,13 +369,14 @@ public class JobTechnologyEnricher {
 	}
 
 	/**
-	 * Turns into a space every less-than sign that has no greater-than sign within
-	 * {@link #MAX_TAG_CHARS} characters to its right, in one pass. The tag patterns of
-	 * {@link PromptText} look for the closing sign from each opening one and, with many
-	 * openings and no closing, take a time that grows with the square of the text. A real
-	 * tag is short; an opening that closes nothing is not a tag. (Same rule as the
-	 * reading of descriptions in the sync, which cannot be imported here: {@code ai} does
-	 * not depend on {@code sync}.)
+	 * Turns into a space every less-than sign that has no greater-than sign anywhere
+	 * after it, in one pass (run it after cutting the HTML, so a cut in the middle of a
+	 * tag is covered). The tag patterns of {@link PromptText} look for the closing sign
+	 * from each opening one: when there is one they stop at it, however far (a long
+	 * tracking link or an inline image is a real tag and is dropped whole), but with many
+	 * openings and no closing sign at all they take a time that grows with the square of
+	 * the text. (Same rule as the reading of descriptions in the sync, which cannot be
+	 * imported here: {@code ai} does not depend on {@code sync}.)
 	 */
 	static String limitTags(String html) {
 		char[] chars = html.toCharArray();
@@ -352,7 +385,7 @@ public class JobTechnologyEnricher {
 			if (chars[i] == '>') {
 				nextClose = i;
 			}
-			else if (chars[i] == '<' && (nextClose < 0 || nextClose - i > MAX_TAG_CHARS)) {
+			else if (chars[i] == '<' && nextClose < 0) {
 				chars[i] = ' ';
 			}
 		}

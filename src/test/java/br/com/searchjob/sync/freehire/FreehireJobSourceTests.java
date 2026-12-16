@@ -262,7 +262,7 @@ class FreehireJobSourceTests {
 	}
 
 	@Test
-	void translatesEveryFieldOfTheFilterAndNeverSendsTheUnspecifiedLevelFlag() {
+	void sendsOnlyTheLevelAndTheTermOfTheFilterAndNeverTheUnspecifiedLevelFlag() {
 		this.replies.add(Reply.status(204));
 		JobFilter filter = new JobFilter(Set.of(Level.JUNIOR, Level.MID), Set.of(Area.BACKEND, Area.FULLSTACK),
 				Set.of(WorkMode.REMOTE, WorkMode.HYBRID), Set.of(ContractType.CLT, ContractType.PJ), "java spring");
@@ -271,8 +271,7 @@ class FreehireJobSourceTests {
 
 		assertThat(this.received.get(0).rawQuery()).isEqualTo(
 				"countries=pt,br&countries_only=true&sort=posted_at&order=desc&limit=100&offset=0&posted_within_days=60"
-						+ "&seniority=junior,middle&category=backend,fullstack&work_mode=remote,hybrid"
-						+ "&engagement=clt,pj&q=java%20spring");
+						+ "&seniority=junior,middle&q=java%20spring");
 		assertThat(this.received.get(0).rawQuery()).doesNotContain("seniority_include_unspecified");
 	}
 
@@ -299,25 +298,15 @@ class FreehireJobSourceTests {
 	}
 
 	@Test
-	void everyAreaThatHasACategoryIsSentAndTheOthersAreNot() {
-		this.replies.add(Reply.status(204));
-		this.replies.add(Reply.status(204));
-
-		source().fetchLatest(new JobFilter(null, Set.of(Area.values()), null, null, null));
-		source().fetchLatest(new JobFilter(null, Set.of(Area.AI, Area.CX, Area.PRODUCT), null, null, null));
-
-		assertThat(this.received.get(0).rawQuery())
-			.contains("&category=qa,backend,frontend,fullstack,mobile,devops,data_engineering,security");
-		assertThat(this.received.get(1).rawQuery()).doesNotContain("category");
-	}
-
-	@Test
-	void everyWorkModeIsSent() {
+	void areasWorkModesAndContractTypesAreNeverSent() {
 		this.replies.add(Reply.status(204));
 
-		source().fetchLatest(new JobFilter(null, null, Set.of(WorkMode.values()), null, null));
+		source().fetchLatest(new JobFilter(null, Set.of(Area.values()), Set.of(WorkMode.values()),
+				Set.of(ContractType.values()), null));
 
-		assertThat(this.received.get(0).rawQuery()).contains("&work_mode=remote,onsite,hybrid");
+		assertThat(this.received.get(0).rawQuery()).doesNotContain("category")
+			.doesNotContain("work_mode")
+			.doesNotContain("engagement");
 	}
 
 	@Test
@@ -798,18 +787,18 @@ class FreehireJobSourceTests {
 	// ---- normalize (the same request must share one search)
 
 	@Test
-	void normalizeJoinsCoordinatorWithTechLeadAndDropsAreasWithoutACategory() {
+	void normalizeJoinsCoordinatorWithTechLeadAndClearsWhatIsNotSent() {
 		JobFilter filter = new JobFilter(Set.of(Level.COORDINATOR, Level.JUNIOR), Set.of(Area.AI, Area.DATA, Area.CX),
 				Set.of(WorkMode.REMOTE), Set.of(ContractType.PJ), " Spring ");
 
 		JobFilter normalized = source().normalize(filter);
 
-		assertThat(normalized).isEqualTo(new JobFilter(Set.of(Level.JUNIOR, Level.TECH_LEAD), Set.of(Area.DATA),
-				Set.of(WorkMode.REMOTE), Set.of(ContractType.PJ), "Spring"));
+		assertThat(normalized)
+			.isEqualTo(new JobFilter(Set.of(Level.JUNIOR, Level.TECH_LEAD), null, null, null, "Spring"));
 	}
 
 	@Test
-	void normalizeKeepsWhatTheSourceReadsAndIsIdempotent() {
+	void normalizeKeepsLevelsAndTermAndIsIdempotent() {
 		FreehireJobSource source = source();
 		JobFilter filter = new JobFilter(Set.of(Level.values()), Set.of(Area.values()), Set.of(WorkMode.values()),
 				Set.of(ContractType.values()), "java");
@@ -817,9 +806,9 @@ class FreehireJobSourceTests {
 		JobFilter normalized = source.normalize(filter);
 
 		assertThat(normalized.levels()).doesNotContain(Level.COORDINATOR).contains(Level.TECH_LEAD, Level.SPECIALIST);
-		assertThat(normalized.areas()).doesNotContain(Area.AI, Area.CX, Area.PRODUCT).hasSize(8);
-		assertThat(normalized.workModes()).containsExactlyInAnyOrder(WorkMode.values());
-		assertThat(normalized.contractTypes()).containsExactlyInAnyOrder(ContractType.values());
+		assertThat(normalized.areas()).isEmpty();
+		assertThat(normalized.workModes()).isEmpty();
+		assertThat(normalized.contractTypes()).isEmpty();
 		assertThat(normalized.searchTerm()).isEqualTo("java");
 		assertThat(source.normalize(normalized)).isEqualTo(normalized);
 		assertThat(source.normalize(JobFilter.empty())).isEqualTo(JobFilter.empty());
@@ -828,9 +817,10 @@ class FreehireJobSourceTests {
 	@Test
 	void filtersThatGiveTheSameRequestGetTheSameSearchKeyAndTheSameAddress() {
 		FreehireJobSource source = source();
-		JobFilter withCoordinator = new JobFilter(Set.of(Level.COORDINATOR), Set.of(Area.BACKEND, Area.AI), null, null,
-				null);
-		JobFilter withLead = new JobFilter(Set.of(Level.TECH_LEAD), Set.of(Area.BACKEND), null, null, null);
+		JobFilter withCoordinator = new JobFilter(Set.of(Level.COORDINATOR), Set.of(Area.BACKEND, Area.AI),
+				Set.of(WorkMode.REMOTE), Set.of(ContractType.CLT), "java");
+		JobFilter withLead = new JobFilter(Set.of(Level.TECH_LEAD), Set.of(Area.FRONTEND), Set.of(WorkMode.ONSITE),
+				Set.of(ContractType.PJ), "java");
 
 		assertThat(SearchKeys.of(Source.FREEHIRE, source.normalize(withCoordinator)))
 			.isEqualTo(SearchKeys.of(Source.FREEHIRE, source.normalize(withLead)));

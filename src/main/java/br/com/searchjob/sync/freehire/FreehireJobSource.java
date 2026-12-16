@@ -2,10 +2,7 @@ package br.com.searchjob.sync.freehire;
 
 import br.com.searchjob.job.enums.Source;
 import br.com.searchjob.job.model.Job;
-import br.com.searchjob.profile.enums.Area;
-import br.com.searchjob.profile.enums.ContractType;
 import br.com.searchjob.profile.enums.Level;
-import br.com.searchjob.profile.enums.WorkMode;
 import br.com.searchjob.sync.JobFilter;
 import br.com.searchjob.sync.JobSearchResult;
 import br.com.searchjob.sync.JobSource;
@@ -34,7 +31,6 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -59,15 +55,13 @@ import java.util.stream.Collectors;
  * There is no exact value for two of ours: <b>SPECIALIST is sent as {@code principal}</b>
  * (the highest individual level of the API) and <b>COORDINATOR is sent as
  * {@code lead}</b> (it is read as TECH_LEAD);</li>
- * <li>areas to {@code category}: BACKEND, FRONTEND, FULLSTACK, MOBILE, DEVOPS, QA and
- * SECURITY have the same name, DATA is {@code data_engineering}. AI, CX and PRODUCT are
- * not known categories of the API, so they are not sent (the search is wider and the
- * score of each profile separates the jobs later). Jobs of the generic category
- * {@code software_engineering} are not found when a category is asked;</li>
- * <li>work modes to {@code work_mode} ({@code remote}, {@code hybrid}, {@code onsite});
- * contract types to {@code engagement} ({@code clt}, {@code pj});</li>
  * <li>the search term to {@code q}.</li>
  * </ul>
+ * Areas, work modes and contract types are <b>not sent</b> on purpose: the API leaves out
+ * every job that does not state the field asked (very few state a contract type, and many
+ * Java jobs are in the generic category {@code software_engineering}), so asking for them
+ * brought almost nothing. They stay on our side: the profile search applies them to the
+ * saved jobs and the score separates the rest, as it already does for Himalayas.
  * {@code seniority_include_unspecified} is not sent: jobs with no level are not found
  * when a level is asked (decision to revisit later). Only jobs of the last
  * {@code maxAgeDays} days are asked ({@code posted_within_days}).
@@ -186,10 +180,10 @@ public class FreehireJobSource implements JobSource {
 	}
 
 	/**
-	 * Levels become the ones freehire has (COORDINATOR is the same as TECH_LEAD), areas
-	 * without a category are dropped, and every set is written in the order of its enum,
-	 * so two filters that give the same request are equal. Nothing else is cleared: the
-	 * source reads the term, the work modes and the contract types too.
+	 * Levels become the ones freehire has (COORDINATOR is the same as TECH_LEAD) and are
+	 * written in the order of their enum. Areas, work modes and contract types are
+	 * cleared because they are not sent, so two profiles that differ only in them share
+	 * one search.
 	 */
 	@Override
 	public JobFilter normalize(JobFilter filter) {
@@ -199,25 +193,7 @@ public class FreehireJobSource implements JobSource {
 				levels.add(level == Level.COORDINATOR ? Level.TECH_LEAD : level);
 			}
 		}
-		Set<Area> areas = new LinkedHashSet<>();
-		for (Area area : Area.values()) {
-			if (filter.areas().contains(area) && category(area) != null) {
-				areas.add(area);
-			}
-		}
-		Set<WorkMode> workModes = new LinkedHashSet<>();
-		for (WorkMode workMode : WorkMode.values()) {
-			if (filter.workModes().contains(workMode)) {
-				workModes.add(workMode);
-			}
-		}
-		Set<ContractType> contractTypes = new LinkedHashSet<>();
-		for (ContractType contractType : ContractType.values()) {
-			if (filter.contractTypes().contains(contractType)) {
-				contractTypes.add(contractType);
-			}
-		}
-		return new JobFilter(levels, areas, workModes, contractTypes, filter.searchTerm());
+		return new JobFilter(levels, null, null, null, filter.searchTerm());
 	}
 
 	/** What one call gathered, besides the jobs. */
@@ -324,9 +300,6 @@ public class FreehireJobSource implements JobSource {
 			params.add("posted_within_days=" + this.properties.maxAgeDays());
 		}
 		addList(params, "seniority", seniorities(filter));
-		addList(params, "category", categories(filter));
-		addList(params, "work_mode", workModes(filter));
-		addList(params, "engagement", engagements(filter));
 		if (filter.searchTerm() != null) {
 			params.add("q=" + encode(filter.searchTerm()));
 		}
@@ -356,56 +329,6 @@ public class FreehireJobSource implements JobSource {
 			}
 		}
 		return List.copyOf(values);
-	}
-
-	/** The category of the API for an area; null when it is not a category we know. */
-	private static String category(Area area) {
-		return switch (area) {
-			case BACKEND -> "backend";
-			case FRONTEND -> "frontend";
-			case FULLSTACK -> "fullstack";
-			case MOBILE -> "mobile";
-			case DEVOPS -> "devops";
-			case QA -> "qa";
-			case SECURITY -> "security";
-			case DATA -> "data_engineering";
-			case AI, CX, PRODUCT -> null;
-		};
-	}
-
-	private static List<String> categories(JobFilter filter) {
-		List<String> values = new ArrayList<>();
-		for (Area area : Area.values()) {
-			String category = category(area);
-			if (filter.areas().contains(area) && category != null) {
-				values.add(category);
-			}
-		}
-		return values;
-	}
-
-	private static List<String> workModes(JobFilter filter) {
-		List<String> values = new ArrayList<>();
-		for (WorkMode workMode : WorkMode.values()) {
-			if (filter.workModes().contains(workMode)) {
-				values.add(switch (workMode) {
-					case REMOTE -> "remote";
-					case HYBRID -> "hybrid";
-					case ONSITE -> "onsite";
-				});
-			}
-		}
-		return values;
-	}
-
-	private static List<String> engagements(JobFilter filter) {
-		List<String> values = new ArrayList<>();
-		for (ContractType contractType : ContractType.values()) {
-			if (filter.contractTypes().contains(contractType)) {
-				values.add(contractType.name().toLowerCase(Locale.ROOT));
-			}
-		}
-		return values;
 	}
 
 	private List<String> countries() {

@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -45,9 +46,10 @@ final class ApiBrJobMapper {
 			Pattern.CASE_INSENSITIVE);
 
 	/**
-	 * A job and the technology names found in its labels (empty when there were none).
+	 * A job, the technology names found in its labels (empty when there were none) and
+	 * the labels nobody understood.
 	 */
-	record Mapped(Job job, List<String> technologies) {
+	record Mapped(Job job, List<String> technologies, List<String> unmapped) {
 
 	}
 
@@ -57,8 +59,17 @@ final class ApiBrJobMapper {
 		this.clock = clock;
 	}
 
-	/** Returns null (with a log line) when the item cannot become a job. */
+	/** Same as the other one, with no technology of the table to look for. */
 	Mapped toJob(JsonNode item, String repository) {
+		return toJob(item, repository, Map.of());
+	}
+
+	/**
+	 * Returns null (with a log line) when the item cannot become a job.
+	 * @param technologyIndex the technologies already in the table (see
+	 * {@link ApiBrLabelTranslator#technologyIndex})
+	 */
+	Mapped toJob(JsonNode item, String repository, Map<String, String> technologyIndex) {
 		if (item == null || !item.isObject()) {
 			log.warn("Skipping an API BR item that is not an object");
 			return null;
@@ -73,7 +84,8 @@ final class ApiBrJobMapper {
 			log.warn("Skipping an API BR item whose url is longer than {} characters", URL_MAX);
 			return null;
 		}
-		ApiBrLabelTranslator.Traits traits = ApiBrLabelTranslator.translate(labelNames(item.get("labels")));
+		ApiBrLabelTranslator.Traits traits = ApiBrLabelTranslator.translate(labelNames(item.get("labels")),
+				technologyIndex);
 		Job job = Job.builder()
 			.source(Source.API_BR)
 			.externalId(externalId(url))
@@ -89,7 +101,7 @@ final class ApiBrJobMapper {
 			.active(!traits.brokenLink())
 			.syncedAt(LocalDateTime.now(this.clock))
 			.build();
-		return new Mapped(job, traits.technologies());
+		return new Mapped(job, traits.technologies(), traits.unmapped());
 	}
 
 	/**

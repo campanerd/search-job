@@ -13,6 +13,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -244,6 +246,34 @@ class ApiBrJobMapperTests {
 				"https://github.com/" + "o".repeat(60) + "/r/issues/9" }) {
 			assertThat(ApiBrJobMapper.externalId(url).length()).isLessThanOrEqualTo(50);
 		}
+	}
+
+	@Test
+	void unknownLabelsMatchingTheTableBecomeTechnologiesAndTheRestIsReported() {
+		JsonNode issue = json("""
+				{"title": "Vaga de teste", "url": "https://github.com/exemplo-org/vagas-exemplo/issues/7",
+				 "labels": [{"name": "Kotlin", "type": "label"}, {"name": "Tecnologia-Exemplo", "type": "label"},
+				            {"name": "Assunto Sem Traducao", "type": "label"}, {"name": "Python", "type": "topic"}]}
+				""");
+		Map<String, String> table = ApiBrLabelTranslator.technologyIndex(List.of("Tecnologia Exemplo"));
+
+		ApiBrJobMapper.Mapped mapped = this.mapper.toJob(issue, null, table);
+
+		assertThat(mapped.technologies()).containsExactly("Kotlin", "Tecnologia Exemplo");
+		assertThat(mapped.unmapped()).containsExactly("assunto sem traducao");
+	}
+
+	@Test
+	void withoutATableOnlyTheDictionaryGivesTechnologies() {
+		JsonNode issue = json("""
+				{"title": "Vaga de teste", "url": "https://github.com/exemplo-org/vagas-exemplo/issues/8",
+				 "labels": [{"name": "Tecnologia-Exemplo", "type": "label"}]}
+				""");
+
+		ApiBrJobMapper.Mapped mapped = this.mapper.toJob(issue, null);
+
+		assertThat(mapped.technologies()).isEmpty();
+		assertThat(mapped.unmapped()).containsExactly("tecnologia exemplo");
 	}
 
 }

@@ -26,6 +26,8 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -34,6 +36,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
@@ -47,16 +50,27 @@ import java.util.stream.Collectors;
  * it is only the technologies found in the search term (as {@code labels=Java,Python});
  * levels, areas, work modes and contract types are not sent, they are for our side to
  * apply on the saved jobs. The repositories to keep or drop come from the settings.
+ * <p>
+ * The labels of an issue become technologies by the dictionary of the translator or, when
+ * they are not in it, by matching a name already in the technology table (given as a
+ * supplier, read at each search): this source never creates a technology from an unknown
+ * label. At the end of each search the labels nobody understood are logged with their
+ * counts (info level, not a warning of the run).
  */
 public class ApiBrJobSource implements JobSource {
 
 	private static final Logger log = LoggerFactory.getLogger(ApiBrJobSource.class);
+
+	/** How many labels without a translation go to the log of a search. */
+	private static final int UNMAPPED_LOGGED = 20;
 
 	private static final String USER_AGENT = "search-job/0.1 (study project)";
 
 	private final ApiBrProperties properties;
 
 	private final ApiBrJobMapper mapper;
+
+	private final Supplier<? extends Collection<String>> technologyNames;
 
 	private final JsonMapper jsonMapper;
 
@@ -76,11 +90,18 @@ public class ApiBrJobSource implements JobSource {
 
 	private boolean blocked;
 
-	public ApiBrJobSource(ApiBrProperties properties, Clock clock, JsonMapper jsonMapper) {
-		this(properties, clock, jsonMapper, Thread::sleep);
+	public ApiBrJobSource(ApiBrProperties properties, Clock clock, JsonMapper jsonMapper,
+			Supplier<? extends Collection<String>> technologyNames) {
+		this(properties, clock, jsonMapper, Thread::sleep, technologyNames);
 	}
 
 	ApiBrJobSource(ApiBrProperties properties, Clock clock, JsonMapper jsonMapper, Sleeper sleeper) {
+		this(properties, clock, jsonMapper, sleeper, List::of);
+	}
+
+	ApiBrJobSource(ApiBrProperties properties, Clock clock, JsonMapper jsonMapper, Sleeper sleeper,
+			Supplier<? extends Collection<String>> technologyNames) {
+		this.technologyNames = technologyNames;
 		this.properties = properties;
 		this.clock = clock;
 		this.jsonMapper = jsonMapper;
@@ -115,6 +136,8 @@ public class ApiBrJobSource implements JobSource {
 		List<Job> jobs = new ArrayList<>();
 		Map<String, List<String>> technologies = new LinkedHashMap<>();
 		Set<String> seen = new HashSet<>();
+		Map<String, String> technologyIndex = ApiBrLabelTranslator.technologyIndex(this.technologyNames.get());
+		Map<String, Integer> unmapped = new HashMap<>();
 		Integer headerTotal = null;
 		int inScope = 0;
 		boolean ended = false;
@@ -138,11 +161,12 @@ public class ApiBrJobSource implements JobSource {
 					continue;
 				}
 				inScope++;
-				ApiBrJobMapper.Mapped mapped = this.mapper.toJob(item, repository);
+				ApiBrJobMapper.Mapped mapped = this.mapper.toJob(item, repository, technologyIndex);
 				if (mapped == null || !seen.add(mapped.job().getExternalId())) {
 					continue;
 				}
 				jobs.add(mapped.job());
+				mapped.unmapped().forEach((label) -> unmapped.merge(label, 1, Integer::sum));
 				if (!mapped.technologies().isEmpty()) {
 					technologies.put(mapped.job().getExternalId(), mapped.technologies());
 				}
@@ -154,12 +178,35 @@ public class ApiBrJobSource implements JobSource {
 				break;
 			}
 		}
+		logUnmapped(unmapped);
 		// The header counts every issue of the API; with repositories dropped it would
 		// say
 		// more than we can ever get, so then the total is what was read
 		int total = (!repositoryFilter && headerTotal != null) ? headerTotal : inScope;
 		// Without "ended" the ceiling of pages was reached with more issues left
 		return new JobSearchResult(jobs, total, technologies, !ended, List.of());
+	}
+
+	/**
+	 * The labels with no translation, most frequent first (ties in alphabetical order),
+	 * so we can see what the dictionary lacks. Only label names, which are text of the
+	 * repositories; nothing about people.
+	 */
+	private static void logUnmapped(Map<String, Integer> unmapped) {
+		if (unmapped.isEmpty()) {
+			return;
+		}
+		String top = unmapped.entrySet()
+			.stream()
+			.sorted(Map.Entry.<String, Integer>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey()))
+			.limit(UNMAPPED_LOGGED)
+			.map((entry) -> cut(entry.getKey()) + "=" + entry.getValue())
+			.collect(Collectors.joining(", "));
+		log.info("API BR labels without a translation: {} different, most frequent: {}", unmapped.size(), top);
+	}
+
+	private static String cut(String label) {
+		return (label.length() <= 60) ? label : label.substring(0, 60);
 	}
 
 	/**

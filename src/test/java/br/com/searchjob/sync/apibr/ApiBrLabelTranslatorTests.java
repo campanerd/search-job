@@ -9,6 +9,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -248,6 +249,122 @@ class ApiBrLabelTranslatorTests {
 		assertThat(ApiBrLabelTranslator.technologyOf("nodejs")).isEqualTo("Node.js");
 		assertThat(ApiBrLabelTranslator.technologyOf("spring")).isNull();
 		assertThat(ApiBrLabelTranslator.technologyOf(null)).isNull();
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			React                | React
+			ReactJS              | React
+			React.js             | React
+			React Native         | React Native
+			Angular              | Angular
+			Vue                  | Vue.js
+			Vue.js               | Vue.js
+			Next.js              | Next.js
+			Spring               | Spring
+			Spring Boot          | Spring Boot
+			SpringBoot           | Spring Boot
+			Kotlin               | Kotlin
+			Flutter              | Flutter
+			PHP                  | PHP
+			Ruby on Rails        | Ruby on Rails
+			C#                   | C#
+			C++                  | C++
+			Swift                | Swift
+			Hibernate            | Hibernate
+			JUnit                | JUnit
+			Maven                | Maven
+			Redis                | Redis
+			Kafka                | Kafka
+			SQL Server           | SQL Server
+			SQL-Server           | SQL Server
+			DynamoDB             | DynamoDB
+			GraphQL              | GraphQL
+			REST                 | REST
+			HTML5                | HTML
+			Terraform            | Terraform
+			FastAPI              | FastAPI
+			""")
+	void newDictionaryAliasesBecomeCanonicalNames(String label, String expected) {
+		assertThat(translate(label).technologies()).containsExactly(expected);
+	}
+
+	@Test
+	void springIsNotSpringBootAndJavaIsNotJavaScript() {
+		assertThat(translate("Spring").technologies()).containsExactly("Spring");
+		assertThat(translate("Java", "JavaScript").technologies()).containsExactly("Java", "JavaScript");
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "C", "R", "Next", "Express", "API", "Shell" })
+	void ambiguousLabelsAreNotTechnologies(String label) {
+		ApiBrLabelTranslator.Traits traits = translate(label);
+
+		assertThat(traits.technologies()).isEmpty();
+		assertThat(traits.unmapped()).hasSize(1);
+	}
+
+	@Test
+	void newTechnologyLabelsAreNotReadAsLevelModeOrContract() {
+		ApiBrLabelTranslator.Traits traits = translate("Kotlin", "Swift", "Redis");
+
+		assertThat(traits.level()).isNull();
+		assertThat(traits.workMode()).isNull();
+		assertThat(traits.contractType()).isNull();
+	}
+
+	@Test
+	void technologyOfStillKnowsOnlyTheOldLabelsOfTheFilter() {
+		assertThat(ApiBrLabelTranslator.technologyOf("kotlin")).isNull();
+		assertThat(ApiBrLabelTranslator.technologyOf("react")).isNull();
+		assertThat(ApiBrLabelTranslator.technologyOf("python")).isEqualTo("Python");
+	}
+
+	@Test
+	void anUnknownLabelThatMatchesAnExistingTechnologyBecomesThatTechnology() {
+		Map<String, String> table = ApiBrLabelTranslator.technologyIndex(List.of("Tecnologia Exemplo", "Zig Zag"));
+
+		ApiBrLabelTranslator.Traits traits = ApiBrLabelTranslator.translate(List.of("tecnologia-exemplo", "ZIG/ZAG"),
+				table);
+
+		assertThat(traits.technologies()).containsExactly("Tecnologia Exemplo", "Zig Zag");
+		assertThat(traits.unmapped()).isEmpty();
+	}
+
+	@Test
+	void anUnknownLabelWithNoTechnologyInTheTableIsNotATechnologyAndIsReported() {
+		Map<String, String> table = ApiBrLabelTranslator.technologyIndex(List.of("Tecnologia Exemplo"));
+
+		ApiBrLabelTranslator.Traits traits = ApiBrLabelTranslator.translate(List.of("Outra Coisa", "outra-coisa"),
+				table);
+
+		assertThat(traits.technologies()).isEmpty();
+		assertThat(traits.unmapped()).containsExactly("outra coisa");
+	}
+
+	@Test
+	void aDictionaryTechnologyUsesTheSpellingOfTheTableWhenItIsThere() {
+		Map<String, String> table = ApiBrLabelTranslator.technologyIndex(List.of("NodeJS"));
+
+		assertThat(ApiBrLabelTranslator.translate(List.of("node"), table).technologies()).containsExactly("NodeJS");
+	}
+
+	@Test
+	void levelModeContractAndIgnoredLabelsAreNeverReportedAsUnmapped() {
+		ApiBrLabelTranslator.Traits traits = translate("Júnior", "Remoto", "CLT", "Stale", "Verificada", "Contrato",
+				"Link-quebrado");
+
+		assertThat(traits.unmapped()).isEmpty();
+	}
+
+	@Test
+	void levelModeAndContractLabelsWinOverATableTechnologyWithTheSameWords() {
+		Map<String, String> table = ApiBrLabelTranslator.technologyIndex(List.of("Remoto"));
+
+		ApiBrLabelTranslator.Traits traits = ApiBrLabelTranslator.translate(List.of("Remoto"), table);
+
+		assertThat(traits.workMode()).isEqualTo(WorkMode.REMOTE);
+		assertThat(traits.technologies()).isEmpty();
 	}
 
 }

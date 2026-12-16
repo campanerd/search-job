@@ -100,10 +100,10 @@ class JobEnrichmentRepositoryTests {
 	}
 
 	@Test
-	void queueHasActiveJobsWithDescriptionNoTechnologyAndNoMarkNewestFirst() {
+	void queueHasActiveJobsNoTechnologyAndNoMarkNewestFirstWithOrWithoutDescription() {
 		Job oldest = saveJob("job00001", "Java", true);
-		saveJob("job00002", null, true);
-		saveJob("job00003", "", true);
+		Job noDescription = saveJob("job00002", null, true);
+		Job emptyDescription = saveJob("job00003", "", true);
 		saveJob("job00004", "Java", false);
 		Job withTechnology = saveJob("job00005", "Java", true);
 		Technology java = this.technologyRepository.saveAndFlush(new Technology("Java"));
@@ -114,7 +114,7 @@ class JobEnrichmentRepositoryTests {
 
 		assertThat(this.jobRepository.findIdsWithoutTechnologies(EnrichmentMethod.TEXT, Long.MAX_VALUE,
 				PageRequest.of(0, 10)))
-			.containsExactly(newest.getId(), oldest.getId());
+			.containsExactly(newest.getId(), emptyDescription.getId(), noDescription.getId(), oldest.getId());
 	}
 
 	@Test

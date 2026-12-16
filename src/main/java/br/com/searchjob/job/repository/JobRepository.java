@@ -22,15 +22,16 @@ public interface JobRepository extends JpaRepository<Job, Long>, JpaSpecificatio
 	List<Job> findBySourceAndActiveTrueAndDescriptionIsNull(Source source, Pageable pageable);
 
 	/**
-	 * Ids of the active jobs that have a description, no technology at all and no
-	 * enrichment mark of the given method yet, newest first (higher id first), only those
-	 * with an id lower than {@code beforeId}. Pass {@code Long.MAX_VALUE} for the first
-	 * block and the last id of a block for the next one: this keyset paging always moves
-	 * on, even if a job of a block could not be read and stays without a mark.
+	 * Ids of the active jobs (with or without description: the text pass reads the title
+	 * of the ones with none), no technology at all and no enrichment mark of the given
+	 * method yet, newest first (higher id first), only those with an id lower than
+	 * {@code beforeId}. Pass {@code Long.MAX_VALUE} for the first block and the last id
+	 * of a block for the next one: this keyset paging always moves on, even if a job of a
+	 * block could not be read and stays without a mark.
 	 */
 	@Query("""
 			select j.id from Job j
-			where j.active = true and j.description is not null and j.description <> ''
+			where j.active = true
 			  and j.id < :beforeId
 			  and not exists (select 1 from JobTechnology t where t.jobId = j.id)
 			  and not exists (select 1 from JobEnrichment e where e.jobId = j.id and e.method = :method)

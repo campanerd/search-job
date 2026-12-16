@@ -227,15 +227,153 @@ class DescriptionTechnologyLinkerTests {
 			.satisfies((mark) -> assertThat(mark.getTechnologiesFound()).isZero());
 	}
 
+	// ----- a job without description: the title is read
+
 	@Test
-	void aJobWithANullOrEmptyDescriptionIsNotMarked() {
-		Job none = saveJob("A1", null, true);
-		Job empty = saveJob("A2", "", true);
+	void aJobWithoutDescriptionLinksTheTechnologiesOfTheTitle() {
+		long technologiesBefore = this.technologyRepository.count();
+		Job nullDescription = saveJobTitled("T1", "FullStack Java na Montreal", null, true);
+		Job emptyDescription = saveJobTitled("T2", "Desenvolvedor Python Sênior - Docker", "", true);
 
-		assertThat(this.linker.linkJob(none.getId(), false)).isFalse();
-		assertThat(this.linker.linkJob(empty.getId(), false)).isFalse();
+		assertThat(this.linker.linkJob(nullDescription.getId(), false)).isTrue();
+		assertThat(this.linker.linkJob(emptyDescription.getId(), false)).isTrue();
 
+		assertThat(linkedNames(nullDescription)).containsExactly("Java");
+		assertThat(linkedNames(emptyDescription)).containsExactlyInAnyOrder("Python", "Docker");
+		assertThat(this.enrichmentRepository.findByJobId(emptyDescription.getId())).singleElement()
+			.satisfies((mark) -> {
+				assertThat(mark.getMethod()).isEqualTo(EnrichmentMethod.TEXT);
+				assertThat(mark.getTechnologiesFound()).isEqualTo(2);
+			});
+		// never creates a technology from a title
+		assertThat(this.technologyRepository.count()).isEqualTo(technologiesBefore);
+	}
+
+	@Test
+	void aTitleWithATechnologyThatIsNotInTheTableCreatesNothingButIsMarkedWithZero() {
+		Job job = saveJobTitled("T1", "Desenvolvedor Elixir Pleno", null, true);
+
+		assertThat(this.linker.linkJob(job.getId(), false)).isFalse();
+
+		assertThat(linkedNames(job)).isEmpty();
+		assertThat(this.technologyRepository.count()).isEqualTo(TABLE.size());
+		assertThat(this.enrichmentRepository.findByJobId(job.getId())).singleElement()
+			.satisfies((mark) -> assertThat(mark.getTechnologiesFound()).isZero());
+		// marked: the next run does not read it again, even if the table grows
+		this.technologyRepository.save(new Technology("Elixir"));
+		assertThat(this.linker.linkJob(job.getId(), false)).isFalse();
+		assertThat(linkedNames(job)).isEmpty();
+	}
+
+	@Test
+	void aTitleIsPlainTextSoAmpersandsAndAngleBracketsDoNotBreakTheReading() {
+		assertThat(foundInTitle("Java & Docker")).containsExactlyInAnyOrder("Java", "Docker");
+		assertThat(foundInTitle("Dev <Java> \"Senior\" & Git")).containsExactlyInAnyOrder("Java", "Git");
+		assertThat(foundInTitle("Dev <3 Java <b")).containsExactly("Java");
+		assertThat(foundInTitle("Dev Java &amp; Docker")).containsExactlyInAnyOrder("Java", "Docker");
+	}
+
+	@Test
+	void falsePositivesOfAShortTitleFollowTheSameNameRulesAsADescription() {
+		// "Go" and "R" (one or two letters) are never found, "Java" is not in
+		// "JavaScript"
+		assertThat(foundInTitle("Vamos Go! Analista R")).isEmpty();
+		assertThat(foundInTitle("Desenvolvedor JavaScript")).containsExactly("JavaScript");
+		assertThat(foundInTitle("Backend Golang")).containsExactly("Go");
+		assertThat(foundInTitle("Analista de Internet e Netflix")).isEmpty();
+	}
+
+	@Test
+	void aJobWithoutDescriptionThatGetsADescriptionLaterIsReadAgainAndKeepsTheTitleLinks() {
+		Job job = saveJobTitled("T1", "Dev Java", null, true);
+		assertThat(this.linker.linkJob(job.getId(), false)).isTrue();
+		assertThat(linkedNames(job)).containsExactly("Java");
+
+		// without force the title mark holds
+		this.jobRepository.save(withDescription(job, "Stack: Java, Docker e Git"));
+		assertThat(this.linker.linkJob(job.getId(), false)).isFalse();
+		assertThat(linkedNames(job)).containsExactly("Java");
+
+		// the detail wrote the description: forced, it is read again
+		assertThat(this.linker.linkJob(job.getId(), true)).isTrue();
+
+		assertThat(linkedNames(job)).containsExactlyInAnyOrder("Java", "Docker", "Git");
+		assertThat(this.enrichmentRepository.findByJobId(job.getId())).singleElement()
+			.satisfies((mark) -> assertThat(mark.getTechnologiesFound()).isEqualTo(3));
+	}
+
+	@Test
+	void aTitleReadingWithNothingFoundIsReadAgainByForceWhenTheDescriptionArrives() {
+		Job job = saveJobTitled("T1", "Analista de sistemas", null, true);
+		assertThat(this.linker.linkJob(job.getId(), false)).isFalse();
+		this.jobRepository.save(withDescription(job, "Stack Java"));
+
+		assertThat(this.linker.linkJob(job.getId(), true)).isTrue();
+
+		assertThat(linkedNames(job)).containsExactly("Java");
+	}
+
+	@Test
+	void technologiesFromTheSourceOrTheAiAreNotTouchedByAForcedReadingEvenWithATextMark() {
+		Job job = saveJobTitled("T1", "Dev Java", null, true);
+		this.linker.linkJob(job.getId(), false);
+		this.enrichmentRepository
+			.save(new JobEnrichment(job.getId(), EnrichmentMethod.AI, 1, LocalDateTime.now(this.clock)));
+		this.jobRepository.save(withDescription(job, "Stack: Docker"));
+
+		assertThat(this.linker.linkJob(job.getId(), true)).isFalse();
+
+		assertThat(linkedNames(job)).containsExactly("Java");
+	}
+
+	@Test
+	void aTitleOfAnInactiveJobIsNotRead() {
+		Job closed = saveJobTitled("T1", "Dev Java", null, false);
+
+		assertThat(this.linker.linkJob(closed.getId(), false)).isFalse();
+		assertThat(this.linker.linkPending(200, 10)).isZero();
+
+		assertThat(linkedNames(closed)).isEmpty();
 		assertThat(this.enrichmentRepository.count()).isZero();
+	}
+
+	@Test
+	void aJobWithADescriptionIsStillReadByTheDescriptionAndNotByTheTitle() {
+		Job job = saveJobTitled("T1", "Dev Python", "Stack Java", true);
+
+		assertThat(this.linker.linkJob(job.getId(), false)).isTrue();
+
+		assertThat(linkedNames(job)).containsExactly("Java");
+	}
+
+	@Test
+	void aTitleDoesNotOverrideTechnologiesOfTheSource() {
+		Job job = saveJobTitled("T1", "Dev Java", null, true);
+		Technology python = this.technologyRepository.findByNameIgnoreCase("Python").orElseThrow();
+		this.jobTechnologyRepository.save(new JobTechnology(job.getId(), python.getId()));
+
+		assertThat(this.linker.linkJob(job.getId(), false)).isFalse();
+
+		assertThat(linkedNames(job)).containsExactly("Python");
+		assertThat(this.enrichmentRepository.count()).isZero();
+	}
+
+	@Test
+	void thePassReadsTheTitleOfJobsWithoutDescriptionAndRespectsTheCapPerRun() {
+		List<Job> jobs = new ArrayList<>();
+		for (int i = 0; i < 6; i++) {
+			jobs.add(saveJobTitled("J" + i, "Dev Java " + i, (i == 0) ? "" : null, true));
+		}
+
+		assertThat(this.linker.linkPending(2, 2)).isEqualTo(4);
+
+		assertThat(this.enrichmentRepository.existsByJobIdAndMethod(jobs.get(5).getId(), EnrichmentMethod.TEXT))
+			.isTrue();
+		assertThat(this.enrichmentRepository.existsByJobIdAndMethod(jobs.get(1).getId(), EnrichmentMethod.TEXT))
+			.isFalse();
+		assertThat(this.linker.linkPending(2, 2)).isEqualTo(2);
+		assertThat(this.linker.linkPending(2, 2)).isZero();
+		assertThat(linkedNames(jobs.get(0))).containsExactly("Java");
 	}
 
 	@Test
@@ -381,9 +519,9 @@ class DescriptionTechnologyLinkerTests {
 	// ----- the pass over the jobs already saved
 
 	@Test
-	void thePassTakesOnlyActiveJobsWithDescriptionAndNoTechnologyAndNoMark() {
+	void thePassTakesOnlyActiveJobsWithoutTechnologyAndNoMark() {
 		Job ready = saveJob("READY", "Java", true);
-		saveJob("NO_TEXT", null, true);
+		Job noText = saveJobTitled("NO_TEXT", "Dev Docker", null, true);
 		saveJob("CLOSED", "Java", false);
 		Job withTechnology = saveJob("TECH", "Java", true);
 		this.jobTechnologyRepository.save(new JobTechnology(withTechnology.getId(),
@@ -394,10 +532,12 @@ class DescriptionTechnologyLinkerTests {
 
 		int linkedJobs = this.linker.linkPending(200, 10);
 
-		assertThat(linkedJobs).isEqualTo(1);
+		// READY (description) and NO_TEXT (title) are read; MARKED was already
+		assertThat(linkedJobs).isEqualTo(2);
 		assertThat(linkedNames(ready)).containsExactly("Java");
+		assertThat(linkedNames(noText)).containsExactly("Docker");
 		assertThat(linkedNames(marked)).isEmpty();
-		assertThat(this.enrichmentRepository.count()).isEqualTo(2);
+		assertThat(this.enrichmentRepository.count()).isEqualTo(3);
 	}
 
 	@Test
@@ -518,6 +658,16 @@ class DescriptionTechnologyLinkerTests {
 		return linkedNames(job);
 	}
 
+	/**
+	 * Saves a job without description with this title, reads it and returns the names
+	 * linked.
+	 */
+	private List<String> foundInTitle(String title) {
+		Job job = saveJobTitled("X" + this.sequence, title, null, true);
+		this.linker.linkJob(job.getId(), false);
+		return linkedNames(job);
+	}
+
 	private List<String> linkedNames(Job job) {
 		return this.jobTechnologyRepository.findByJobId(job.getId())
 			.stream()
@@ -526,11 +676,15 @@ class DescriptionTechnologyLinkerTests {
 	}
 
 	private Job saveJob(String externalId, String description, boolean active) {
+		return saveJobTitled(externalId, "Title " + externalId, description, active);
+	}
+
+	private Job saveJobTitled(String externalId, String title, String description, boolean active) {
 		this.sequence++;
 		return this.jobRepository.save(Job.builder()
 			.source(Source.MEU_PADRINHO)
 			.externalId(externalId + "-" + this.sequence)
-			.title("Title " + externalId)
+			.title(title)
 			.description(description)
 			.active(active)
 			.syncedAt(LocalDateTime.of(2026, 12, 1, 0, 0))

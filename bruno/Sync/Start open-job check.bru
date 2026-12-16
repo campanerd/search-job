@@ -46,7 +46,7 @@ docs {
   about the recent jobs (sync.verify.recent-days, 14 by default) that match some profile, at most sync.max-verifications-per-run
   (50) per source. A job the source says is closed becomes inactive (deactivatedCount of the run). A job that cannot be read is
   counted as failed and the check goes on.
-  Only Meu Padrinho can be checked; Himalayas, API BR and ITJobs.pt have no way to ask about one job, so they are not asked.
+  Only Meu Padrinho can be checked; Himalayas, API BR, ITJobs.pt and freehire have no way to ask about one job, so they are not asked.
   The body is optional: { "source": "MEU_PADRINHO" } limits the check to one source. Disabled sources are skipped and listed in
   disabledSources. The daily schedule (sync.schedule.enabled, off by default) runs the sync and then this check.
   Only one sync or check runs at a time.

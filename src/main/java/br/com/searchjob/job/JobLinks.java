@@ -8,7 +8,8 @@ import java.util.Locale;
 /**
  * Monta o link da vaga no site da fonte. O Meu Padrinho tem formato conhecido (montado a
  * partir do {@code externalId} e do {@code slug}). No Himalayas o endereço da vaga no
- * site deles já vem pronto e é guardado no {@code slug}. Para as outras fontes o link do
+ * site deles já vem pronto e é guardado no {@code slug}. No freehire o link é montado a
+ * partir do {@code slug} (o {@code public_slug} da vaga). Para as outras fontes o link do
  * site é desconhecido e o resultado é {@code null}.
  */
 public final class JobLinks {
@@ -20,6 +21,12 @@ public final class JobLinks {
 	 */
 	public static final String MEU_PADRINHO_JOB_URL = "https://meupadrinho.com.br/vaga/";
 
+	/**
+	 * Base do link de uma vaga no site do freehire; o link completo é
+	 * {@code <base><slug>}, onde o {@code slug} é o {@code public_slug} da vaga.
+	 */
+	public static final String FREEHIRE_JOB_URL = "https://freehire.me/jobs/";
+
 	private JobLinks() {
 	}
 
@@ -30,11 +37,15 @@ public final class JobLinks {
 	/**
 	 * Devolve {@code null} se a fonte não tem link conhecido ou se faltam os dados da
 	 * fonte: o {@code externalId} e o {@code slug} no Meu Padrinho; um {@code slug} que
-	 * seja um endereço http(s) no Himalayas (o link usado exatamente como veio).
+	 * seja um endereço http(s) no Himalayas (o link usado exatamente como veio); só o
+	 * {@code slug} no freehire.
 	 */
 	public static String siteLink(Source source, String externalId, String slug) {
 		if (source == Source.HIMALAYAS) {
 			return isWebAddress(slug) ? slug : null;
+		}
+		if (source == Source.FREEHIRE) {
+			return isBlank(slug) ? null : FREEHIRE_JOB_URL + slug;
 		}
 		if (source != Source.MEU_PADRINHO || isBlank(externalId) || isBlank(slug)) {
 			return null;

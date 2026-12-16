@@ -180,6 +180,18 @@ class FreehireJobMapperTests {
 	}
 
 	@Test
+	void closedAtOfAStrangeTypeNeverClosesTheJob() {
+		for (String value : List.of("false", "true", "0", "1", "{\"a\": 1}", "[\"x\"]", "1793962200")) {
+			Job job = map("{\"public_slug\": \"a1\", \"title\": \"Vaga\", \"closed_at\": " + value + "}");
+
+			assertThat(job.isActive()).as("closed_at = %s", value).isTrue();
+		}
+		// a text that is not blank is the only thing that closes it
+		assertThat(map("{\"public_slug\": \"a1\", \"title\": \"Vaga\", \"closed_at\": \"false\"}").isActive())
+			.isFalse();
+	}
+
+	@Test
 	void blankOrNullClosedAtMeansOpen() {
 		assertThat(map("{\"public_slug\": \"a1\", \"title\": \"Vaga\", \"closed_at\": null}").isActive()).isTrue();
 		assertThat(map("{\"public_slug\": \"a1\", \"title\": \"Vaga\", \"closed_at\": \"\"}").isActive()).isTrue();

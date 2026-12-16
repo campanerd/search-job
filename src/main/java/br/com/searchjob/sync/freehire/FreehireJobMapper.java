@@ -91,9 +91,19 @@ final class FreehireJobMapper {
 			.contractType(toContractType(item.get("engagement")))
 			.city(limit(firstText(item.get("cities")), MAX_CITY))
 			.publishedAt(toLocalDateTime(toInstant(text(item, "posted_at"))))
-			.active(text(item, "closed_at") == null)
+			.active(!isClosed(item))
 			.syncedAt(LocalDateTime.now(this.clock))
 			.build();
+	}
+
+	/**
+	 * Closed only when {@code closed_at} is a text that is not blank (a date). Null,
+	 * blank or any other type ({@code false}, {@code 0}, an object) means the job is
+	 * open.
+	 */
+	private static boolean isClosed(JsonNode item) {
+		JsonNode closedAt = item.get("closed_at");
+		return closedAt != null && closedAt.isString() && !closedAt.asString().isBlank();
 	}
 
 	/**

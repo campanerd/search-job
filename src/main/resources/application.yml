@@ -47,7 +47,7 @@ sync.api-br.request-timeout: 20s
 # Lista de repositórios (owner/nome) para manter; vazio = todos. "exclude-repositories" tira os listados.
 # sync.api-br.repositories: backend-br/vagas,backend-pt/vagas
 # sync.api-br.exclude-repositories:
-# freehire (vagas de Portugal e do Brasil; leitura aberta, sem chave). Desligada: so o Davi liga (SYNC_FREEHIRE_ENABLED=true).
+# freehire (vagas de Portugal e do Brasil; leitura aberta, sem chave). Desligada: ligue manualmente (SYNC_FREEHIRE_ENABLED=true).
 # Uso pessoal e nao comercial; hospedar para outras pessoas exige o plano pago e a licenca de dados deles.
 # min-interval: a API limita a 2 requisicoes por segundo quando usa offset; o cliente nunca vai abaixo de 600ms.
 # max-age-days: so vagas dos ultimos dias (0 = sem filtro de idade).

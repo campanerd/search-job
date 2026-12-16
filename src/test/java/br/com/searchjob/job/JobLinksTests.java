@@ -96,6 +96,18 @@ class JobLinksTests {
 	}
 
 	@Test
+	void freehireHasNoLinkWhenTheSlugHasCharactersOutsideLettersDigitsHyphenAndUnderscore() {
+		assertThat(JobLinks.siteLink(Source.FREEHIRE, "id1", "../admin")).isNull();
+		assertThat(JobLinks.siteLink(Source.FREEHIRE, "id1", "vaga?x=1")).isNull();
+		assertThat(JobLinks.siteLink(Source.FREEHIRE, "id1", "vaga#topo")).isNull();
+		assertThat(JobLinks.siteLink(Source.FREEHIRE, "id1", "vaga java")).isNull();
+		assertThat(JobLinks.siteLink(Source.FREEHIRE, "id1", "vaga/outra")).isNull();
+		assertThat(JobLinks.siteLink(Source.FREEHIRE, "id1", "vaga\n")).isNull();
+		assertThat(JobLinks.siteLink(Source.FREEHIRE, "id1", "Dev_Java-1"))
+			.isEqualTo("https://freehire.me/jobs/Dev_Java-1");
+	}
+
+	@Test
 	void otherSourcesHaveNoLinkEvenWithAWebAddressInTheSlug() {
 		assertThat(JobLinks.siteLink(Source.ITJOBS, "1", "https://exemplo.invalid/vaga")).isNull();
 		assertThat(JobLinks.siteLink(Source.API_BR, "1", "https://exemplo.invalid/vaga")).isNull();

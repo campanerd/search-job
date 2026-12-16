@@ -31,16 +31,17 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * Links to a job the technologies its description mentions (enrichment method TEXT, no
- * AI). Most sources do not bring technologies, so without this the search by profile has
- * nothing to compare and a REQUIRED technology cuts nothing.
+ * Links to a job the technologies its description (or its title, when there is no
+ * description) mentions (enrichment method TEXT, no AI). Most sources do not bring
+ * technologies, so without this the search by profile has nothing to compare and a
+ * REQUIRED technology cuts nothing.
  * <p>
  * Rules:
  * <ul>
  * <li>Only technologies that already exist in the {@code technology} table are linked;
  * this class never creates one (a text has too many capitalized words that are not
  * technologies).</li>
- * <li>A job is read only if it is <b>active</b>, has a description (not empty) and
+ * <li>A job is read only if it is <b>active</b>, has a description or a title and
  * <b>no</b> {@code job_technology} row: when the source brought technologies, they are
  * the truth and the text is not read. An inactive job is never read, neither by the hook
  * after a write (a sync that has just closed it) nor by the pass, so both behave the
@@ -48,10 +49,19 @@ import java.util.regex.Pattern;
  * <li>The reading is marked in {@code job_enrichment} (method TEXT), even when nothing
  * was found, and a marked job is not read again. The exception is {@code force}, used
  * when the detail of the job has just written a new description: it reads again and
- * replaces the mark (it still does nothing if the job already has technologies).</li>
- * <li>A job with a null or empty description is not marked: it is read when the detail
- * arrives. A description with only spaces or only tags is marked with 0 (for the queue it
- * is a description, and the queue cannot read HTML), so the job leaves the queue.</li>
+ * replaces the mark (it still does nothing if the job already has technologies, except
+ * for the title case below).</li>
+ * <li>A job with a null or empty description is read by its <b>title</b> (plain text, not
+ * HTML), with the same rules, and marked TEXT too (with 0 if nothing was found), so it is
+ * not read again at every run. Some sources never bring a description (API BR) and the
+ * title often names the technology ("FullStack Java na Montreal"). A title has less
+ * context than a description, but the name rules are the same: "Go" and "R" are never
+ * found and "Java" is not found in "JavaScript". When the description arrives later
+ * ({@code force}), it is read even with the title mark; the technologies linked by the
+ * title are kept and the ones the description adds are linked too (only if the job has no
+ * AI mark, because then the technologies may come from the AI).</li>
+ * <li>A description with only spaces or only tags is marked with 0 (for the queue it is a
+ * description, and the queue cannot read HTML), so the job leaves the queue.</li>
  * </ul>
  * <p>
  * How a name is found in the text: see {@link NameMatcher#mentions}. The words of the
@@ -145,11 +155,12 @@ public class DescriptionTechnologyLinker {
 	}
 
 	/**
-	 * Pass over the jobs already in the database: active, with a description, with no
-	 * technology and no TEXT mark, newest first, in blocks of {@code blockSize} and at
-	 * most {@code maxBlocks} blocks (what is left waits for the next run). Every job read
-	 * gets the mark, even with nothing found, so a job is never taken twice and the pass
-	 * ends. The technology names are loaded once per block.
+	 * Pass over the jobs already in the database: active (with or without description;
+	 * with none, the title is read), with no technology and no TEXT mark, newest first,
+	 * in blocks of {@code blockSize} and at most {@code maxBlocks} blocks (what is left
+	 * waits for the next run). Every job read gets the mark, even with nothing found, so
+	 * a job is never taken twice and the pass ends. The technology names are loaded once
+	 * per block.
 	 * @return how many jobs got at least one technology
 	 */
 	public int linkPending(int blockSize, int maxBlocks) {
@@ -178,54 +189,87 @@ public class DescriptionTechnologyLinker {
 
 	private int read(Long jobId, boolean force, LazyNames names) {
 		try {
-			String html = this.transactions.execute((status) -> descriptionToRead(jobId, force));
-			if (html == null) {
+			ToRead toRead = this.transactions.execute((status) -> textToRead(jobId, force));
+			if (toRead == null) {
 				return 0;
 			}
 			// No transaction is open from here to the write: the conversion and the
 			// search
 			// take a time that depends on a text we do not control
-			String text = PromptText.htmlToText(PromptText.cut(html, MAX_HTML_CHARS), MAX_TEXT_CHARS);
+			String text = toRead.html()
+					? PromptText.htmlToText(PromptText.cut(toRead.text(), MAX_HTML_CHARS), MAX_TEXT_CHARS)
+					: PromptText.cut(toRead.text(), MAX_TEXT_CHARS);
 			Set<Long> found = text.isBlank() ? Set.of() : names.get().find(text);
-			Integer linked = this.transactions.execute((status) -> write(jobId, found));
+			Integer linked = this.transactions.execute((status) -> write(jobId, found, toRead.addToExisting()));
 			return (linked == null) ? 0 : linked;
 		}
 		catch (RuntimeException ex) {
-			log.warn("Could not read the technologies in the description of job {}: {}", jobId, ex.toString());
+			log.warn("Could not read the technologies in the text of job {}: {}", jobId, ex.toString());
 			return 0;
 		}
 	}
 
-	/** The description to read, or null if the rules say the job must not be read now. */
-	private String descriptionToRead(Long jobId, boolean force) {
+	/**
+	 * The text to read (the description, or the title if there is no description), or
+	 * null if the rules say the job must not be read now.
+	 */
+	private ToRead textToRead(Long jobId, boolean force) {
 		Job job = this.jobRepository.findById(jobId).orElse(null);
-		if (job == null || !job.isActive() || job.getDescription() == null || job.getDescription().isEmpty()) {
+		if (job == null || !job.isActive()) {
 			return null;
 		}
-		if (!force && this.enrichmentRepository.existsByJobIdAndMethod(jobId, EnrichmentMethod.TEXT)) {
+		boolean hasDescription = job.getDescription() != null && !job.getDescription().isEmpty();
+		if (!hasDescription && (job.getTitle() == null || job.getTitle().isEmpty())) {
 			return null;
 		}
-		if (!this.jobTechnologyRepository.findByJobId(jobId).isEmpty()) {
+		boolean marked = this.enrichmentRepository.existsByJobIdAndMethod(jobId, EnrichmentMethod.TEXT);
+		if (!force && marked) {
 			return null;
 		}
-		return job.getDescription();
+		boolean hasTechnologies = !this.jobTechnologyRepository.findByJobId(jobId).isEmpty();
+		// The description came after a reading of the title: the links of that reading
+		// stay and the description may add more. Without a TEXT mark the technologies
+		// came from the source, and with an AI mark they may come from the AI: not read.
+		boolean addToExisting = hasTechnologies && hasDescription && force && marked
+				&& !this.enrichmentRepository.existsByJobIdAndMethod(jobId, EnrichmentMethod.AI);
+		if (hasTechnologies && !addToExisting) {
+			return null;
+		}
+		return hasDescription ? new ToRead(job.getDescription(), true, addToExisting)
+				: new ToRead(job.getTitle(), false, false);
 	}
 
 	/**
 	 * Writes the links and the mark. The job is checked again: it may have been deleted
 	 * or have got technologies since the first transaction. With no job_technology row
-	 * the ids are new, so a plain save is enough.
+	 * the ids are new, so a plain save is enough; with {@code addToExisting} only the ids
+	 * that are not linked yet are saved. Returns how many links were written.
 	 */
-	private int write(Long jobId, Set<Long> found) {
-		if (!this.jobRepository.existsById(jobId) || !this.jobTechnologyRepository.findByJobId(jobId).isEmpty()) {
+	private int write(Long jobId, Set<Long> found, boolean addToExisting) {
+		if (!this.jobRepository.existsById(jobId)) {
 			return 0;
 		}
+		Set<Long> already = new HashSet<>();
+		for (JobTechnology link : this.jobTechnologyRepository.findByJobId(jobId)) {
+			already.add(link.getTechnologyId());
+		}
+		if (!already.isEmpty() && !addToExisting) {
+			return 0;
+		}
+		int written = 0;
 		for (Long technologyId : found) {
-			this.jobTechnologyRepository.save(new JobTechnology(jobId, technologyId));
+			if (!already.contains(technologyId)) {
+				this.jobTechnologyRepository.save(new JobTechnology(jobId, technologyId));
+				written++;
+			}
 		}
 		this.enrichmentRepository
 			.save(new JobEnrichment(jobId, EnrichmentMethod.TEXT, found.size(), LocalDateTime.now(this.clock)));
-		return found.size();
+		return written;
+	}
+
+	/** The text of a job to read and how: HTML (description) or plain (title). */
+	private record ToRead(String text, boolean html, boolean addToExisting) {
 	}
 
 	private record Alias(List<String> words, String phrase, String target) {

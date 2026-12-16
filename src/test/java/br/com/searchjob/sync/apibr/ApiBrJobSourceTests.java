@@ -786,4 +786,73 @@ class ApiBrJobSourceTests {
 					source.normalize(new JobFilter(Set.of(Level.SENIOR), null, null, null, "javascript go"))));
 	}
 
+	private ApiBrJobSource sourceWithTable(java.util.function.Supplier<List<String>> names) {
+		return new ApiBrJobSource(properties(true, 100, 10, Duration.ZERO, 3, Duration.ofSeconds(30),
+				Duration.ofMinutes(2), List.of(), List.of()), CLOCK, JsonMapper.builder().build(), this.sleeps::add,
+				names);
+	}
+
+	@Test
+	void anUnknownLabelBecomesATechnologyOnlyWhenTheTableHasIt() {
+		this.replies.add(Reply.ok(page(issue(1, "exemplo-org/vagas-exemplo", "Tecnologia-Exemplo"),
+				issue(2, "exemplo-org/vagas-exemplo", "Outra Coisa"))));
+
+		JobSearchResult withName = sourceWithTable(() -> List.of("Tecnologia Exemplo")).fetchLatest(JobFilter.empty());
+
+		assertThat(withName.technologies()).containsOnlyKeys("exemplo-org/vagas-exemplo#1");
+		assertThat(withName.technologies().get("exemplo-org/vagas-exemplo#1")).containsExactly("Tecnologia Exemplo");
+	}
+
+	@Test
+	void withAnEmptyTableAnUnknownLabelGivesNoTechnology() {
+		this.replies.add(Reply.ok(page(issue(1, "exemplo-org/vagas-exemplo", "Tecnologia-Exemplo"))));
+
+		JobSearchResult result = sourceWithTable(List::of).fetchLatest(JobFilter.empty());
+
+		assertThat(result.jobs()).hasSize(1);
+		assertThat(result.technologies()).isEmpty();
+	}
+
+	@Test
+	void theTableIsReadAgainAtEachSearch() {
+		this.replies.add(Reply.ok(page(issue(1, "exemplo-org/vagas-exemplo", "Tecnologia-Exemplo"))));
+		this.replies.add(Reply.ok(page(issue(1, "exemplo-org/vagas-exemplo", "Tecnologia-Exemplo"))));
+		List<String> names = new ArrayList<>();
+		ApiBrJobSource source = sourceWithTable(() -> List.copyOf(names));
+
+		JobSearchResult before = source.fetchLatest(JobFilter.empty());
+		names.add("Tecnologia Exemplo");
+		JobSearchResult after = source.fetchLatest(JobFilter.empty());
+
+		assertThat(before.technologies()).isEmpty();
+		assertThat(after.technologies()).hasSize(1);
+	}
+
+	@Test
+	void labelsWithoutTranslationAreLoggedAtInfoWithTheirCountsAndNotAsWarnings() {
+		this.replies.add(Reply.ok(page(issue(1, "exemplo-org/vagas-exemplo", "Zeta Solta"),
+				issue(2, "exemplo-org/vagas-exemplo", "Alfa Solta"),
+				issue(3, "exemplo-org/vagas-exemplo", "Zeta Solta"),
+				issue(4, "exemplo-org/vagas-exemplo", "Alfa Solta"),
+				issue(5, "exemplo-org/vagas-exemplo", "Beta Solta"), issue(6, "exemplo-org/vagas-exemplo", "Kotlin"))));
+		ch.qos.logback.classic.Logger logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory
+			.getLogger(ApiBrJobSource.class);
+		ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> appender = new ch.qos.logback.core.read.ListAppender<>();
+		appender.start();
+		logger.addAppender(appender);
+		JobSearchResult result;
+		try {
+			result = sourceWithTable(List::of).fetchLatest(JobFilter.empty());
+		}
+		finally {
+			logger.detachAppender(appender);
+		}
+
+		assertThat(result.warnings()).isEmpty();
+		assertThat(appender.list).filteredOn((event) -> event.getLevel() == ch.qos.logback.classic.Level.INFO)
+			.extracting(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage)
+			.containsExactly(
+					"API BR labels without a translation: 3 different, most frequent: alfa solta=2, zeta solta=2, beta solta=1");
+	}
+
 }

@@ -57,7 +57,8 @@ public interface JobSource {
 
 	/**
 	 * Whether {@link #fetchDetails} works for this source. Sources whose list already
-	 * brings everything they have (Himalayas, API BR, ITJobs.pt) keep the default (no).
+	 * brings everything they have (Himalayas, API BR, ITJobs.pt, freehire) keep the
+	 * default (no).
 	 */
 	default boolean supportsDetails() {
 		return false;

@@ -17,7 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @SpringBootTest(properties = { "spring.datasource.url=jdbc:sqlite::memory:", "sync.meu-padrinho.enabled=true",
 		"sync.himalayas.enabled=true", "sync.api-br.enabled=true", "sync.itjobs.enabled=true",
-		"sync.itjobs.api-key=chave-inventada" })
+		"sync.freehire.enabled=true", "sync.itjobs.api-key=chave-inventada" })
 @Import(SyncTestConfiguration.class)
 class SyncTestConfigurationTests {
 
@@ -29,7 +29,8 @@ class SyncTestConfigurationTests {
 		assertThat(this.jobSources).allSatisfy(
 				(jobSource) -> assertThat(jobSource).isInstanceOfAny(FakeJobSource.class, DisabledJobSource.class));
 		assertThat(this.jobSources).extracting(JobSource::source)
-			.containsExactlyInAnyOrder(Source.MEU_PADRINHO, Source.HIMALAYAS, Source.API_BR, Source.ITJOBS);
+			.containsExactlyInAnyOrder(Source.MEU_PADRINHO, Source.HIMALAYAS, Source.API_BR, Source.ITJOBS,
+					Source.FREEHIRE);
 	}
 
 	@Test

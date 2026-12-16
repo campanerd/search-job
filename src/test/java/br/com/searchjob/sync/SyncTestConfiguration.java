@@ -19,7 +19,7 @@ public class SyncTestConfiguration {
 
 	/** The names of the beans of the real clients, one per source. */
 	static final String[] REAL_JOB_SOURCES = { "meuPadrinhoJobSource", "himalayasJobSource", "apiBrJobSource",
-			"itJobsJobSource" };
+			"freehireJobSource", "itJobsJobSource" };
 
 	@Bean
 	static BeanDefinitionRegistryPostProcessor removeRealJobSources() {
@@ -43,6 +43,11 @@ public class SyncTestConfiguration {
 	@Bean
 	DisabledJobSource disabledApiBr() {
 		return new DisabledJobSource(Source.API_BR);
+	}
+
+	@Bean
+	DisabledJobSource disabledFreehire() {
+		return new DisabledJobSource(Source.FREEHIRE);
 	}
 
 	@Bean

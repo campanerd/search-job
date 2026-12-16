@@ -47,6 +47,21 @@ sync.api-br.request-timeout: 20s
 # Lista de repositórios (owner/nome) para manter; vazio = todos. "exclude-repositories" tira os listados.
 # sync.api-br.repositories: backend-br/vagas,backend-pt/vagas
 # sync.api-br.exclude-repositories:
+# freehire (vagas de Portugal e do Brasil; leitura aberta, sem chave). Desligada: ligue manualmente (SYNC_FREEHIRE_ENABLED=true).
+# Uso pessoal e nao comercial; hospedar para outras pessoas exige o plano pago e a licenca de dados deles.
+# min-interval: a API limita a 2 requisicoes por segundo quando usa offset; o cliente nunca vai abaixo de 600ms.
+# max-age-days: so vagas dos ultimos dias (0 = sem filtro de idade).
+sync.freehire.enabled: false
+sync.freehire.base-url: "https://freehire.me/api/v1"
+sync.freehire.countries: pt,br
+sync.freehire.page-size: 100
+sync.freehire.max-pages: 3
+sync.freehire.max-age-days: 60
+sync.freehire.min-interval: 700ms
+sync.freehire.max-retries: 3
+sync.freehire.retry-backoff: 30s
+sync.freehire.max-retry-wait: 2m
+sync.freehire.request-timeout: 20s
 # ITJobs.pt: desligado por padrao (sync.itjobs.enabled=false). A chave vem so da variavel de ambiente ITJOBS_API_KEY
 sync.itjobs.api-key: "${ITJOBS_API_KEY:}"
 # Detalhe das vagas, verificacao de vagas abertas e agendamento diario (tudo opcional; estes sao os padroes).

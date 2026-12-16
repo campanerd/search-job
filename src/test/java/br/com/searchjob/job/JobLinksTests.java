@@ -74,6 +74,40 @@ class JobLinksTests {
 	}
 
 	@Test
+	void freehireLinkIsTheSiteAddressPlusTheSlug() {
+		assertThat(JobLinks.siteLink(Source.FREEHIRE, "dev-java-junior-ab12", "dev-java-junior-ab12-empresa-ficticia"))
+			.isEqualTo("https://freehire.me/jobs/dev-java-junior-ab12-empresa-ficticia");
+	}
+
+	@Test
+	void freehireLinkComesFromTheJobAndDoesNotNeedTheExternalId() {
+		Job job = Job.builder().source(Source.FREEHIRE).externalId("sha:abc").slug("dev-java-1").build();
+
+		assertThat(JobLinks.siteLink(job)).isEqualTo(JobLinks.FREEHIRE_JOB_URL + "dev-java-1");
+		assertThat(JobLinks.siteLink(Source.FREEHIRE, null, "dev-java-1"))
+			.isEqualTo("https://freehire.me/jobs/dev-java-1");
+	}
+
+	@Test
+	void freehireHasNoLinkWithoutTheSlug() {
+		assertThat(JobLinks.siteLink(Source.FREEHIRE, "id1", null)).isNull();
+		assertThat(JobLinks.siteLink(Source.FREEHIRE, "id1", "")).isNull();
+		assertThat(JobLinks.siteLink(Source.FREEHIRE, "id1", "   ")).isNull();
+	}
+
+	@Test
+	void freehireHasNoLinkWhenTheSlugHasCharactersOutsideLettersDigitsHyphenAndUnderscore() {
+		assertThat(JobLinks.siteLink(Source.FREEHIRE, "id1", "../admin")).isNull();
+		assertThat(JobLinks.siteLink(Source.FREEHIRE, "id1", "vaga?x=1")).isNull();
+		assertThat(JobLinks.siteLink(Source.FREEHIRE, "id1", "vaga#topo")).isNull();
+		assertThat(JobLinks.siteLink(Source.FREEHIRE, "id1", "vaga java")).isNull();
+		assertThat(JobLinks.siteLink(Source.FREEHIRE, "id1", "vaga/outra")).isNull();
+		assertThat(JobLinks.siteLink(Source.FREEHIRE, "id1", "vaga\n")).isNull();
+		assertThat(JobLinks.siteLink(Source.FREEHIRE, "id1", "Dev_Java-1"))
+			.isEqualTo("https://freehire.me/jobs/Dev_Java-1");
+	}
+
+	@Test
 	void otherSourcesHaveNoLinkEvenWithAWebAddressInTheSlug() {
 		assertThat(JobLinks.siteLink(Source.ITJOBS, "1", "https://exemplo.invalid/vaga")).isNull();
 		assertThat(JobLinks.siteLink(Source.API_BR, "1", "https://exemplo.invalid/vaga")).isNull();

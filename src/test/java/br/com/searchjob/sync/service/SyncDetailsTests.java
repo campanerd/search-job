@@ -1,6 +1,8 @@
 package br.com.searchjob.sync.service;
 
 import br.com.searchjob.ai.service.JobTechnologyEnricher;
+import org.springframework.jdbc.core.JdbcTemplate;
+import br.com.searchjob.support.TestTables;
 import br.com.searchjob.job.enums.Source;
 import br.com.searchjob.job.model.Job;
 import br.com.searchjob.job.repository.JobRepository;
@@ -39,9 +41,12 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Details and technologies of the new jobs (issue #49): the worker with a fake source
  * that has details. No network.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:sqlite::memory:")
+@SpringBootTest
 @Import(SyncTestConfiguration.class)
 class SyncDetailsTests {
+
+	@Autowired
+	private JdbcTemplate jdbcTemplate;
 
 	@Autowired
 	private FakeJobSource source;
@@ -81,11 +86,7 @@ class SyncDetailsTests {
 
 	@AfterEach
 	void cleanTables() {
-		this.runRepository.deleteAll();
-		this.searchRepository.deleteAll();
-		this.jobTechnologyRepository.deleteAll();
-		this.jobRepository.deleteAll();
-		this.technologyRepository.deleteAll();
+		TestTables.clear(this.jdbcTemplate);
 	}
 
 	@Test

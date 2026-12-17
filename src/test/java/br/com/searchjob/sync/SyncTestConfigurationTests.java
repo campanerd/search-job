@@ -15,9 +15,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * source turned on and a key in the environment, a test could call the real API. Here
  * everything is turned on, and still only fakes exist.
  */
-@SpringBootTest(properties = { "spring.datasource.url=jdbc:sqlite::memory:", "sync.meu-padrinho.enabled=true",
-		"sync.himalayas.enabled=true", "sync.api-br.enabled=true", "sync.itjobs.enabled=true",
-		"sync.freehire.enabled=true", "sync.itjobs.api-key=chave-inventada" })
+@SpringBootTest(
+		properties = { "sync.meu-padrinho.enabled=true", "sync.himalayas.enabled=true", "sync.api-br.enabled=true",
+				"sync.itjobs.enabled=true", "sync.freehire.enabled=true", "sync.itjobs.api-key=chave-inventada" })
 @Import(SyncTestConfiguration.class)
 class SyncTestConfigurationTests {
 

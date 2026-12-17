@@ -1,6 +1,8 @@
 package br.com.searchjob.sync;
 
 import br.com.searchjob.job.enums.Source;
+import org.springframework.jdbc.core.JdbcTemplate;
+import br.com.searchjob.support.TestTables;
 import br.com.searchjob.job.model.Job;
 import br.com.searchjob.job.repository.JobRepository;
 import br.com.searchjob.sync.enums.SyncStatus;
@@ -33,9 +35,12 @@ import static org.assertj.core.api.Assertions.assertThatCode;
  * The daily schedule (issue #50) with the defaults: it is off, nothing is scheduled, and
  * the work the schedule runs ({@link SyncService#startScheduled()}) never throws.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:sqlite::memory:")
+@SpringBootTest
 @Import(SyncTestConfiguration.class)
 class SyncScheduleTests {
+
+	@Autowired
+	private JdbcTemplate jdbcTemplate;
 
 	@Autowired
 	private ApplicationContext context;
@@ -76,11 +81,7 @@ class SyncScheduleTests {
 
 	@AfterEach
 	void cleanTables() {
-		this.runRepository.deleteAll();
-		this.searchRepository.deleteAll();
-		this.applicationRepository.deleteAll();
-		this.jobRepository.deleteAll();
-		this.userRepository.deleteAll();
+		TestTables.clear(this.jdbcTemplate);
 	}
 
 	@Test

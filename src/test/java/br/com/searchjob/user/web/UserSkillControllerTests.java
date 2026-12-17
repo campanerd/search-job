@@ -8,6 +8,7 @@ import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -28,7 +29,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = "spring.datasource.url=jdbc:sqlite::memory:")
+@SpringBootTest
 @AutoConfigureMockMvc
 class UserSkillControllerTests {
 
@@ -55,7 +56,7 @@ class UserSkillControllerTests {
 		this.userId = createUser("Davi");
 	}
 
-	// Deixa as tabelas vazias para as outras classes de teste (o banco em memória é
+	// Deixa as tabelas vazias para as outras classes de teste (o banco é
 	// compartilhado e a user_skill tem chave estrangeira)
 	@AfterEach
 	void cleanTables() {
@@ -256,7 +257,7 @@ class UserSkillControllerTests {
 		this.jdbcTemplate.update(sql, this.userId, technologyId);
 
 		assertThatThrownBy(() -> this.jdbcTemplate.update(sql, this.userId, technologyId))
-			.hasMessageContaining("UNIQUE");
+			.isInstanceOf(DataIntegrityViolationException.class);
 	}
 
 	@Test

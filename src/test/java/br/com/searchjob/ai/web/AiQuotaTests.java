@@ -16,8 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** The daily limit of requests to the model (2 here) is shared by all the AI APIs. */
-@SpringBootTest(properties = { "spring.datasource.url=jdbc:sqlite::memory:", "ai.enabled=true",
-		"ai.api-key=test-key-123", "ai.max-requests-per-day=2" })
+@SpringBootTest(properties = { "ai.enabled=true", "ai.api-key=test-key-123", "ai.max-requests-per-day=2" })
 @AutoConfigureMockMvc
 @Import(AiTestConfiguration.class)
 class AiQuotaTests extends AiControllerTestSupport {

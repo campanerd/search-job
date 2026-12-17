@@ -29,7 +29,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = "spring.datasource.url=jdbc:sqlite::memory:")
+@SpringBootTest
 @AutoConfigureMockMvc
 class JobControllerTests {
 
@@ -56,7 +56,8 @@ class JobControllerTests {
 		cleanTables();
 	}
 
-	// O banco em memória é compartilhado entre as classes de teste: filhos antes dos pais
+	// O banco é compartilhado entre as classes de teste do mesmo contexto: filhos antes
+	// dos pais
 	@AfterEach
 	void cleanTables() {
 		this.jobTechnologyRepository.deleteAll();

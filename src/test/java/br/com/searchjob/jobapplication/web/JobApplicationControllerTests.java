@@ -30,7 +30,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = "spring.datasource.url=jdbc:sqlite::memory:")
+@SpringBootTest
 @AutoConfigureMockMvc
 class JobApplicationControllerTests {
 
@@ -69,7 +69,7 @@ class JobApplicationControllerTests {
 		this.jobId = createJob("ext-1", "Java Developer", "Acme");
 	}
 
-	// Deixa as tabelas vazias para as outras classes de teste (o banco em memória é
+	// Deixa as tabelas vazias para as outras classes de teste (o banco é
 	// compartilhado entre elas): filhos antes dos pais
 	@AfterEach
 	void cleanTables() {

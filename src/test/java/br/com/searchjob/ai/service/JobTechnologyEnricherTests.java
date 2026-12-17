@@ -48,8 +48,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The AI reading the technologies of the jobs that still have none (issue #72). The model
  * is always {@link FakeAiClient}: nothing calls a provider, the texts are made up.
  */
-@SpringBootTest(properties = { "spring.datasource.url=jdbc:sqlite::memory:", "ai.enabled=true",
-		"ai.api-key=test-key-123", "ai.max-requests-per-day=100000" })
+@SpringBootTest(properties = { "ai.enabled=true", "ai.api-key=test-key-123", "ai.max-requests-per-day=100000" })
 @Import(AiTestConfiguration.class)
 class JobTechnologyEnricherTests {
 
@@ -614,7 +613,7 @@ class JobTechnologyEnricherTests {
 
 	@Test
 	void moreIdsThanOneBlockAreAllConsideredAndTheNewestComeFirstAcrossBlocks() {
-		// 520 > CHUNK_SIZE (500): the ids go to SQLite in two blocks
+		// 520 > CHUNK_SIZE (500): the ids go to the database in two blocks
 		bulkJobs(JobTechnologyEnricher.CHUNK_SIZE + 20, true);
 		this.fakeAi.reply(JAVA_ONLY);
 		this.fakeAi.reply(JAVA_ONLY);

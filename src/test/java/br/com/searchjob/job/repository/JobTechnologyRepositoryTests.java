@@ -1,6 +1,7 @@
 package br.com.searchjob.job.repository;
 
 import br.com.searchjob.job.enums.Source;
+import br.com.searchjob.support.TestTables;
 import br.com.searchjob.job.model.Job;
 import br.com.searchjob.job.model.JobTechnology;
 import br.com.searchjob.job.model.JobTechnologyId;
@@ -10,7 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.time.LocalDateTime;
@@ -18,7 +19,7 @@ import java.time.LocalDateTime;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-@SpringBootTest(properties = "spring.datasource.url=jdbc:sqlite::memory:")
+@SpringBootTest
 class JobTechnologyRepositoryTests {
 
 	private static final LocalDateTime NOW = LocalDateTime.of(2026, 11, 9, 10, 30);
@@ -37,9 +38,7 @@ class JobTechnologyRepositoryTests {
 
 	@BeforeEach
 	void cleanTables() {
-		this.repository.deleteAll();
-		this.technologyRepository.deleteAll();
-		this.jobRepository.deleteAll();
+		TestTables.clear(this.jdbcTemplate);
 	}
 
 	@Test
@@ -98,8 +97,7 @@ class JobTechnologyRepositoryTests {
 		// atualiza)
 		assertThatThrownBy(() -> this.jdbcTemplate
 			.update("INSERT INTO job_technology (job_id, technology_id) VALUES (?, ?)", job.getId(), java.getId()))
-			.isInstanceOf(DataAccessException.class)
-			.hasMessageContaining("UNIQUE constraint failed");
+			.isInstanceOf(DataIntegrityViolationException.class);
 	}
 
 	private Job saveJob(String externalId) {

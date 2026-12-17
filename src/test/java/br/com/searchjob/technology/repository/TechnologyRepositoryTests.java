@@ -1,24 +1,29 @@
 package br.com.searchjob.technology.repository;
 
 import br.com.searchjob.technology.model.Technology;
+import org.springframework.jdbc.core.JdbcTemplate;
+import br.com.searchjob.support.TestTables;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-@SpringBootTest(properties = "spring.datasource.url=jdbc:sqlite::memory:")
+@SpringBootTest
 class TechnologyRepositoryTests {
+
+	@Autowired
+	private JdbcTemplate jdbcTemplate;
 
 	@Autowired
 	private TechnologyRepository repository;
 
 	@BeforeEach
 	void cleanTable() {
-		this.repository.deleteAll();
+		TestTables.clear(this.jdbcTemplate);
 	}
 
 	@Test
@@ -51,10 +56,8 @@ class TechnologyRepositoryTests {
 	void rejectsTheSameNameIgnoringCase() {
 		this.repository.saveAndFlush(new Technology("Java"));
 
-		// O dialeto do SQLite não traduz a violação para DataIntegrityViolationException
 		assertThatThrownBy(() -> this.repository.saveAndFlush(new Technology("java")))
-			.isInstanceOf(DataAccessException.class)
-			.hasMessageContaining("UNIQUE constraint failed");
+			.isInstanceOf(DataIntegrityViolationException.class);
 	}
 
 }

@@ -56,8 +56,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * none (issue #72): when it runs, what the message of the run says, and that it never
  * breaks the sync. The source and the model are fake; made-up texts; no network.
  */
-@SpringBootTest(properties = { "spring.datasource.url=jdbc:sqlite::memory:", "ai.enabled=true",
-		"ai.api-key=test-key-123", "ai.max-requests-per-day=100000" })
+@SpringBootTest(properties = { "ai.enabled=true", "ai.api-key=test-key-123", "ai.max-requests-per-day=100000" })
 @Import({ SyncTestConfiguration.class, AiTestConfiguration.class })
 class SyncAiEnrichmentTests {
 

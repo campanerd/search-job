@@ -37,7 +37,7 @@ import static org.mockito.Mockito.when;
 /**
  * Technologies found in the description of a job. Every text here is made up. No network.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:sqlite::memory:")
+@SpringBootTest
 class DescriptionTechnologyLinkerTests {
 
 	/** A table of technologies like the one the sources fill. */
@@ -176,6 +176,8 @@ class DescriptionTechnologyLinkerTests {
 	void aliasesLinkOnlyWhenTheTargetExistsInTheTable() {
 		assertThat(found("Cluster k8s e postgres")).containsExactlyInAnyOrder("Kubernetes", "PostgreSQL");
 
+		// The job linked to it has to go first: the foreign key is checked
+		this.jobTechnologyRepository.deleteAll();
 		this.technologyRepository.delete(this.technologyRepository.findByNameIgnoreCase("Kubernetes").orElseThrow());
 
 		assertThat(found("Cluster k8s")).isEmpty();

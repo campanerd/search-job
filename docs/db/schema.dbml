@@ -121,7 +121,7 @@ Table job {
   salary_min integer
   salary_max integer
   published_at timestamp [note: 'date of the job at the source']
-  active integer [not null, default: 1, note: '0 = closed at the source (vaga_encerrada)']
+  active boolean [not null, default: true, note: 'false = closed at the source (vaga_encerrada)']
   synced_at timestamp [not null, note: 'last time we saw the job']
 
   indexes {
@@ -231,7 +231,7 @@ Table sync_run {
   new_count integer [not null, default: 0]
   updated_count integer [not null, default: 0]
   deactivated_count integer [not null, default: 0]
-  overflow integer [not null, default: 0, note: '1 = every job on the page was new, so some job may have been left behind']
+  overflow boolean [not null, default: false, note: 'true = every job on the page was new, so some job may have been left behind']
   message text [note: 'overflow warning or failure reason']
 
   indexes {

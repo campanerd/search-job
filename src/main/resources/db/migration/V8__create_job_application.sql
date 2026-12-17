@@ -2,8 +2,8 @@
 -- texto (nome do valor do enum). applied_at é preenchido na primeira vez que o status
 -- vira APPLIED e não muda mais.
 CREATE TABLE job_application (
-      user_id    INTEGER NOT NULL REFERENCES app_user (id),
-      job_id     INTEGER NOT NULL REFERENCES job (id),
+      user_id    BIGINT NOT NULL REFERENCES app_user (id),
+      job_id     BIGINT NOT NULL REFERENCES job (id),
       status     VARCHAR(20) NOT NULL,
       applied_at TIMESTAMP,
       notes      TEXT,

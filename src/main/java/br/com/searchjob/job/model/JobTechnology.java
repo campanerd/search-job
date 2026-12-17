@@ -13,11 +13,9 @@ import lombok.NoArgsConstructor;
 public class JobTechnology {
 
 	@Id
-	@Column(columnDefinition = "INTEGER")
 	private Long jobId;
 
 	@Id
-	@Column(columnDefinition = "INTEGER")
 	private Long technologyId;
 
 	public JobTechnology(Long jobId, Long technologyId) {

@@ -44,9 +44,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The open-job check (issue #51): which jobs are picked and what happens to each answer.
- * A fake source (no network); SQLite in memory.
+ * A fake source (no network); Postgres in a container.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:sqlite::memory:")
+@SpringBootTest
 @Import(SyncTestConfiguration.class)
 class OpenJobVerifierTests {
 

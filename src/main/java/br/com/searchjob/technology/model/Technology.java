@@ -13,7 +13,6 @@ public class Technology {
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
-	@Column(columnDefinition = "INTEGER")
 	private Long id;
 
 	@Column(nullable = false, length = 100)

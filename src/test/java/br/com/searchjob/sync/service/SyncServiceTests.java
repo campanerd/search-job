@@ -1,6 +1,8 @@
 package br.com.searchjob.sync.service;
 
 import br.com.searchjob.job.enums.Source;
+import org.springframework.jdbc.core.JdbcTemplate;
+import br.com.searchjob.support.TestTables;
 import br.com.searchjob.job.model.Job;
 import br.com.searchjob.job.repository.JobRepository;
 import br.com.searchjob.job.repository.JobTechnologyRepository;
@@ -51,9 +53,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * that a restart cut short, and runs that must never stay RUNNING for good. The sources
  * are fake and the executor only runs the work when the test says so.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:sqlite::memory:")
+@SpringBootTest
 @Import(SyncTestConfiguration.class)
 class SyncServiceTests {
+
+	@Autowired
+	private JdbcTemplate jdbcTemplate;
 
 	@Autowired
 	private SyncService service;
@@ -116,18 +121,12 @@ class SyncServiceTests {
 			.save(new Profile(userId, "Backend", Level.JUNIOR, Area.BACKEND, WorkMode.REMOTE, null, null, null, null));
 	}
 
-	// O banco em memória é compartilhado entre as classes de teste: filhos antes dos pais
+	// O banco é compartilhado entre as classes de teste do mesmo contexto: filhos antes
+	// dos pais
 	@AfterEach
 	void cleanTables() {
 		this.executor.discard();
-		this.runRepository.deleteAll();
-		this.searchRepository.deleteAll();
-		this.jobTechnologyRepository.deleteAll();
-		this.jobRepository.deleteAll();
-		this.profileTechnologyRepository.deleteAll();
-		this.profileRepository.deleteAll();
-		this.technologyRepository.deleteAll();
-		this.userRepository.deleteAll();
+		TestTables.clear(this.jdbcTemplate);
 	}
 
 	// ---- I2: a run waiting in the queue is not abandoned

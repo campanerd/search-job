@@ -23,7 +23,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = "spring.datasource.url=jdbc:sqlite::memory:")
+@SpringBootTest
 @AutoConfigureMockMvc
 class ProfileTechnologyControllerTests {
 
@@ -53,7 +53,7 @@ class ProfileTechnologyControllerTests {
 		this.profileId = createProfile("Java Backend");
 	}
 
-	// Deixa as tabelas vazias para as outras classes de teste (o banco em memória é
+	// Deixa as tabelas vazias para as outras classes de teste (o banco é
 	// compartilhado e a profile_technology tem chave estrangeira)
 	@AfterEach
 	void cleanTables() {

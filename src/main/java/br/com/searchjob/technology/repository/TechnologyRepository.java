@@ -13,8 +13,7 @@ public interface TechnologyRepository extends JpaRepository<Technology, Long> {
 
 	/**
 	 * Tecnologias cujo nome contém o texto, na ordem e no limite do {@code pageable}.
-	 * Texto vazio traz todas. Limitação: o SQLite só ignora maiúsculas e minúsculas de
-	 * letras ASCII (ex.: "é" e "É" são diferentes).
+	 * Texto vazio traz todas. Não ignora acentos ("acao" não acha "ação").
 	 */
 	List<Technology> findByNameContainingIgnoreCase(String name, Pageable pageable);
 

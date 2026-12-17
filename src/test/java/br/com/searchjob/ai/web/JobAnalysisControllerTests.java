@@ -27,8 +27,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Requirement analysis of a job. The model is a {@link FakeAiClient}: no provider is
  * called.
  */
-@SpringBootTest(
-		properties = { "spring.datasource.url=jdbc:sqlite::memory:", "ai.enabled=true", "ai.api-key=test-key-123" })
+@SpringBootTest(properties = { "ai.enabled=true", "ai.api-key=test-key-123" })
 @AutoConfigureMockMvc
 @Import(AiTestConfiguration.class)
 class JobAnalysisControllerTests extends AiControllerTestSupport {

@@ -61,12 +61,12 @@ import java.util.stream.Collectors;
  * lidas em lote e a pontuação, o agrupamento e a paginação são feitos em memória sobre
  * todos os candidatos. Isso é aceitável para o uso local de hoje, mas não escala para
  * milhões de vagas. As consultas com {@code IN} são feitas em blocos de
- * {@value #CHUNK_SIZE} porque o SQLite limita as variáveis de uma consulta.
+ * {@value #CHUNK_SIZE} porque o banco limita as variáveis de uma consulta.
  * </p>
  *
  * <p>
- * Cidade e estado são comparados com {@code lower()} do SQLite, que só trata letras ASCII
- * ("SÃO PAULO" não casa com "são paulo").
+ * Cidade e estado são comparados com {@code lower()} do banco e sem ignorar acentos ("sao
+ * paulo" não casa com "são paulo").
  * </p>
  */
 @Component

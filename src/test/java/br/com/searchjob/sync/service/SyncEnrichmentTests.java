@@ -46,7 +46,7 @@ import static org.mockito.Mockito.when;
  * known jobs, when the detail arrives, and in the pass over the jobs already saved. The
  * worker with a fake source; made-up texts; no network.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:sqlite::memory:")
+@SpringBootTest
 @Import(SyncTestConfiguration.class)
 class SyncEnrichmentTests {
 

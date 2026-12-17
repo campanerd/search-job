@@ -20,7 +20,7 @@ import java.time.LocalDateTime;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-@SpringBootTest(properties = "spring.datasource.url=jdbc:sqlite::memory:")
+@SpringBootTest
 class JobEnrichmentRepositoryTests {
 
 	private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 15, 10, 30);

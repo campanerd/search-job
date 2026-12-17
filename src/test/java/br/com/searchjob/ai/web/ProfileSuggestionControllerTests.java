@@ -20,8 +20,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Suggestion of profile filters from the text "what I am looking for". The model is a
  * fake: no provider is called.
  */
-@SpringBootTest(
-		properties = { "spring.datasource.url=jdbc:sqlite::memory:", "ai.enabled=true", "ai.api-key=test-key-123" })
+@SpringBootTest(properties = { "ai.enabled=true", "ai.api-key=test-key-123" })
 @AutoConfigureMockMvc
 @Import(AiTestConfiguration.class)
 class ProfileSuggestionControllerTests extends AiControllerTestSupport {

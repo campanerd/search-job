@@ -1,6 +1,8 @@
 package br.com.searchjob.sync.apibr;
 
 import br.com.searchjob.job.model.Job;
+import br.com.searchjob.support.TestTables;
+import org.springframework.jdbc.core.JdbcTemplate;
 import br.com.searchjob.job.model.JobTechnology;
 import br.com.searchjob.job.repository.JobRepository;
 import br.com.searchjob.job.repository.JobTechnologyRepository;
@@ -28,7 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * technology is created from an unknown label (issue #79). Invented issue; real writer on
  * an in-memory database; no network.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:sqlite::memory:")
+@SpringBootTest
 class ApiBrTechnologyLinkingTests {
 
 	private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-10T12:00:00Z"), ZoneOffset.UTC);
@@ -39,6 +41,9 @@ class ApiBrTechnologyLinkingTests {
 			 "labels": [{"name": "Tecnologia-Exemplo", "type": "label"}, {"name": "Etiqueta Desconhecida", "type": "label"},
 			            {"name": "Kotlin", "type": "label"}]}
 			""";
+
+	@Autowired
+	private JdbcTemplate jdbcTemplate;
 
 	@Autowired
 	private SyncJobWriter writer;
@@ -57,9 +62,7 @@ class ApiBrTechnologyLinkingTests {
 	@BeforeEach
 	@AfterEach
 	void cleanTables() {
-		this.jobTechnologyRepository.deleteAll();
-		this.jobRepository.deleteAll();
-		this.technologyRepository.deleteAll();
+		TestTables.clear(this.jdbcTemplate);
 	}
 
 	private ApiBrJobMapper.Mapped map(Map<String, String> index) {

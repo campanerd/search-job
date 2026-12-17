@@ -16,7 +16,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = "spring.datasource.url=jdbc:sqlite::memory:")
+@SpringBootTest
 @AutoConfigureMockMvc
 class TechnologyControllerTests {
 
@@ -37,7 +37,7 @@ class TechnologyControllerTests {
 		cleanTables();
 	}
 
-	// Deixa as tabelas vazias para as outras classes de teste (o banco em memória é
+	// Deixa as tabelas vazias para as outras classes de teste (o banco é
 	// compartilhado entre elas)
 	@AfterEach
 	void cleanTables() {

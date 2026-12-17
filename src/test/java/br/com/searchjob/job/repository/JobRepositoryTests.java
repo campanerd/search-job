@@ -1,6 +1,8 @@
 package br.com.searchjob.job.repository;
 
 import br.com.searchjob.job.dto.JobResponse;
+import br.com.searchjob.support.TestTables;
+import org.springframework.jdbc.core.JdbcTemplate;
 import br.com.searchjob.job.enums.Source;
 import br.com.searchjob.job.model.Job;
 import br.com.searchjob.profile.enums.Area;
@@ -11,24 +13,27 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import java.time.LocalDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-@SpringBootTest(properties = "spring.datasource.url=jdbc:sqlite::memory:")
+@SpringBootTest
 class JobRepositoryTests {
 
 	private static final LocalDateTime NOW = LocalDateTime.of(2026, 11, 6, 10, 30);
+
+	@Autowired
+	private JdbcTemplate jdbcTemplate;
 
 	@Autowired
 	private JobRepository repository;
 
 	@BeforeEach
 	void cleanTable() {
-		this.repository.deleteAll();
+		TestTables.clear(this.jdbcTemplate);
 	}
 
 	@Test
@@ -118,10 +123,8 @@ class JobRepositoryTests {
 	void rejectsTheSameExternalIdForTheSameSource() {
 		this.repository.saveAndFlush(minimalJob("abc12345"));
 
-		// O dialeto do SQLite não traduz a violação para DataIntegrityViolationException
 		assertThatThrownBy(() -> this.repository.saveAndFlush(minimalJob("abc12345")))
-			.isInstanceOf(DataAccessException.class)
-			.hasMessageContaining("UNIQUE constraint failed");
+			.isInstanceOf(DataIntegrityViolationException.class);
 	}
 
 	@Test

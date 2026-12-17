@@ -1,6 +1,8 @@
 package br.com.searchjob.sync.freehire;
 
 import br.com.searchjob.job.enums.Source;
+import br.com.searchjob.support.TestTables;
+import org.springframework.jdbc.core.JdbcTemplate;
 import br.com.searchjob.job.model.Job;
 import br.com.searchjob.job.model.JobTechnology;
 import br.com.searchjob.job.repository.JobRepository;
@@ -43,8 +45,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * worker and the real database (in memory) against a local server with invented JSON:
  * only the technologies that are already in the table are linked, and none is created.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:sqlite::memory:")
+@SpringBootTest
 class FreehireConfigurationTests {
+
+	@Autowired
+	private JdbcTemplate jdbcTemplate;
 
 	@Autowired
 	private FreehireProperties properties;
@@ -91,9 +96,7 @@ class FreehireConfigurationTests {
 		}
 		this.runRepository.deleteAll();
 		this.searchRepository.deleteAll();
-		this.jobTechnologyRepository.deleteAll();
-		this.jobRepository.deleteAll();
-		this.technologyRepository.deleteAll();
+		TestTables.clear(this.jdbcTemplate);
 	}
 
 	// ---- settings and bean

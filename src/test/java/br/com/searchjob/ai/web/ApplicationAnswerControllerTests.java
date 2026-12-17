@@ -28,8 +28,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * undeclared claims is computed by the service, so the tests make the fake model say
  * things that the user did not declare.
  */
-@SpringBootTest(properties = { "spring.datasource.url=jdbc:sqlite::memory:", "ai.enabled=true",
-		"ai.api-key=test-key-123", "ai.max-answers-per-job=3" })
+@SpringBootTest(properties = { "ai.enabled=true", "ai.api-key=test-key-123", "ai.max-answers-per-job=3" })
 @AutoConfigureMockMvc
 @Import(AiTestConfiguration.class)
 class ApplicationAnswerControllerTests extends AiControllerTestSupport {

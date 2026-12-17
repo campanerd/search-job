@@ -82,8 +82,8 @@ public class JobQuery {
 
 	/**
 	 * Transforma o filtro em condições; o que está nulo (ou o título em branco) não gera
-	 * condição. O título usa {@code LIKE} em minúsculas: no SQLite {@code lower()} só
-	 * trata letras ASCII, então "AÇÃO" não casa com "ação".
+	 * condição. O título usa {@code LIKE} em minúsculas, sem ignorar acentos: "acao" não
+	 * casa com "ação".
 	 */
 	public static Specification<Job> toSpecification(JobListFilter filter) {
 		return (root, query, builder) -> {

@@ -6,7 +6,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.time.LocalDateTime;
@@ -14,7 +14,7 @@ import java.time.LocalDateTime;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-@SpringBootTest(properties = "spring.datasource.url=jdbc:sqlite::memory:")
+@SpringBootTest
 class SearchRepositoryTests {
 
 	private static final String KEY = "MEU_PADRINHO|levels=JUNIOR|areas=BACKEND|workModes=|contractTypes=|term=java";
@@ -28,7 +28,7 @@ class SearchRepositoryTests {
 	@BeforeEach
 	@AfterEach
 	void cleanTable() {
-		// o banco em memória é compartilhado entre as classes de teste
+		// o banco é compartilhado entre as classes de teste do mesmo contexto
 		this.repository.deleteAll();
 	}
 
@@ -99,18 +99,15 @@ class SearchRepositoryTests {
 		this.repository.saveAndFlush(new Search(KEY));
 
 		assertThatThrownBy(() -> this.jdbc.update("INSERT INTO search (query_key) VALUES (?)", KEY))
-			.isInstanceOf(DataAccessException.class)
-			.hasMessageContaining("UNIQUE constraint failed");
+			.isInstanceOf(DataIntegrityViolationException.class);
 	}
 
 	@Test
 	void rejectsTheSameKeyThroughJpa() {
 		this.repository.saveAndFlush(new Search(KEY));
 
-		// No SQLite sobe como JpaSystemException; por isso o serviço checa findByQueryKey
-		// antes
-		assertThatThrownBy(() -> this.repository.saveAndFlush(new Search(KEY))).isInstanceOf(DataAccessException.class)
-			.hasMessageContaining("UNIQUE constraint failed");
+		assertThatThrownBy(() -> this.repository.saveAndFlush(new Search(KEY)))
+			.isInstanceOf(DataIntegrityViolationException.class);
 	}
 
 }

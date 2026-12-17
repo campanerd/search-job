@@ -1,6 +1,7 @@
 package br.com.searchjob.jobapplication.repository;
 
 import br.com.searchjob.job.enums.Source;
+import br.com.searchjob.support.TestTables;
 import br.com.searchjob.job.model.Job;
 import br.com.searchjob.job.repository.JobRepository;
 import br.com.searchjob.jobapplication.enums.ApplicationStatus;
@@ -13,7 +14,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.time.LocalDateTime;
@@ -21,7 +22,7 @@ import java.time.LocalDateTime;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-@SpringBootTest(properties = "spring.datasource.url=jdbc:sqlite::memory:")
+@SpringBootTest
 class JobApplicationRepositoryTests {
 
 	private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 1, 9, 30);
@@ -51,13 +52,11 @@ class JobApplicationRepositoryTests {
 		this.job = saveJob("job-1");
 	}
 
-	// O banco em memória é compartilhado entre as classes de teste e as chaves
-	// estrangeiras do SQLite não estão ligadas: não deixar linhas para trás
+	// O banco é compartilhado entre as classes de teste que usam o mesmo contexto e as
+	// chaves estrangeiras valem: apagar na ordem certa e não deixar linhas para trás
 	@AfterEach
 	void cleanTables() {
-		this.repository.deleteAll();
-		this.jobRepository.deleteAll();
-		this.userRepository.deleteAll();
+		TestTables.clear(this.jdbcTemplate);
 	}
 
 	@Test
@@ -134,9 +133,8 @@ class JobApplicationRepositoryTests {
 		// atualiza)
 		assertThatThrownBy(() -> this.jdbcTemplate.update(
 				"INSERT INTO job_application (user_id, job_id, status, updated_at) VALUES (?, ?, ?, ?)",
-				this.user.getId(), this.job.getId(), "APPLIED", NOW.toString()))
-			.isInstanceOf(DataAccessException.class)
-			.hasMessageContaining("UNIQUE constraint failed");
+				this.user.getId(), this.job.getId(), "APPLIED", NOW))
+			.isInstanceOf(DataIntegrityViolationException.class);
 	}
 
 	@Test

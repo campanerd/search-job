@@ -42,8 +42,8 @@ public class SyncJobWriter {
 
 	/**
 	 * Saves a job that does not exist yet, with the technologies the source gave. The
-	 * caller checks {@code findBySourceAndExternalId} first (a duplicate key on SQLite is
-	 * a {@code JpaSystemException}, which must not be caught).
+	 * caller checks {@code findBySourceAndExternalId} first (a duplicate key is a
+	 * {@code DataIntegrityViolationException}, which must not be caught).
 	 * @return the id of the new job
 	 */
 	@Transactional

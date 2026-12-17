@@ -14,8 +14,7 @@ public interface JobTechnologyRepository extends JpaRepository<JobTechnology, Jo
 	List<JobTechnology> findByTechnologyId(Long technologyId);
 
 	/**
-	 * Quem chama divide os ids em blocos: o SQLite limita as variáveis de uma consulta
-	 * (cerca de 999).
+	 * Quem chama divide os ids em blocos: o banco limita as variáveis de uma consulta.
 	 */
 	List<JobTechnology> findByJobIdIn(Collection<Long> jobIds);
 

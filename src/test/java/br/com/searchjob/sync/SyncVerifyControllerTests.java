@@ -1,6 +1,8 @@
 package br.com.searchjob.sync;
 
 import br.com.searchjob.job.enums.Source;
+import org.springframework.jdbc.core.JdbcTemplate;
+import br.com.searchjob.support.TestTables;
 import br.com.searchjob.job.model.Job;
 import br.com.searchjob.job.repository.JobRepository;
 import br.com.searchjob.jobapplication.enums.ApplicationStatus;
@@ -36,10 +38,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * {@code POST /sync/verify} (issue #51) through the API, with a fake source and an
  * executor that only runs the work when the test says so.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:sqlite::memory:")
+@SpringBootTest
 @AutoConfigureMockMvc
 @Import(SyncTestConfiguration.class)
 class SyncVerifyControllerTests {
+
+	@Autowired
+	private JdbcTemplate jdbcTemplate;
 
 	@Autowired
 	private MockMvc mockMvc;
@@ -74,10 +79,7 @@ class SyncVerifyControllerTests {
 
 	@AfterEach
 	void cleanTables() {
-		this.runRepository.deleteAll();
-		this.applicationRepository.deleteAll();
-		this.jobRepository.deleteAll();
-		this.userRepository.deleteAll();
+		TestTables.clear(this.jdbcTemplate);
 	}
 
 	@Test

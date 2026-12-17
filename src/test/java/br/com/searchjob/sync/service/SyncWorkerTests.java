@@ -1,6 +1,8 @@
 package br.com.searchjob.sync.service;
 
 import br.com.searchjob.ai.service.JobTechnologyEnricher;
+import org.springframework.jdbc.core.JdbcTemplate;
+import br.com.searchjob.support.TestTables;
 import br.com.searchjob.job.enums.Source;
 import br.com.searchjob.job.repository.JobRepository;
 import br.com.searchjob.job.repository.JobTechnologyRepository;
@@ -35,9 +37,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * The worker alone, called directly with a fake source and its own limits.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:sqlite::memory:")
+@SpringBootTest
 @Import(SyncTestConfiguration.class)
 class SyncWorkerTests {
+
+	@Autowired
+	private JdbcTemplate jdbcTemplate;
 
 	@Autowired
 	private FakeJobSource source;
@@ -77,11 +82,7 @@ class SyncWorkerTests {
 
 	@AfterEach
 	void cleanTables() {
-		this.runRepository.deleteAll();
-		this.searchRepository.deleteAll();
-		this.jobTechnologyRepository.deleteAll();
-		this.jobRepository.deleteAll();
-		this.technologyRepository.deleteAll();
+		TestTables.clear(this.jdbcTemplate);
 	}
 
 	@Test

@@ -17,8 +17,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The schedule turned on by configuration: the cron and the zone are read and one cron
  * task exists. The cron is Feb 29 at 03:00, so it can never fire during the test run.
  */
-@SpringBootTest(properties = { "spring.datasource.url=jdbc:sqlite::memory:", "sync.schedule.enabled=true",
-		"sync.schedule.cron=0 0 3 29 2 *", "sync.schedule.zone=America/Sao_Paulo" })
+@SpringBootTest(properties = { "sync.schedule.enabled=true", "sync.schedule.cron=0 0 3 29 2 *",
+		"sync.schedule.zone=America/Sao_Paulo" })
 @Import(SyncTestConfiguration.class)
 class SyncScheduleEnabledTests {
 

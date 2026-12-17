@@ -21,7 +21,6 @@ public class Job {
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
-	@Column(columnDefinition = "INTEGER")
 	private Long id;
 
 	@Enumerated(EnumType.STRING)
@@ -77,7 +76,7 @@ public class Job {
 
 	private LocalDateTime publishedAt;
 
-	@Column(nullable = false, columnDefinition = "INTEGER")
+	@Column(nullable = false)
 	private boolean active;
 
 	@Column(nullable = false)

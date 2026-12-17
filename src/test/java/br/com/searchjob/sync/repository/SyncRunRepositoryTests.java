@@ -15,7 +15,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringBootTest(properties = "spring.datasource.url=jdbc:sqlite::memory:")
+@SpringBootTest
 class SyncRunRepositoryTests {
 
 	private static final LocalDateTime BASE = LocalDateTime.of(2026, 12, 13, 8, 0);
@@ -29,7 +29,7 @@ class SyncRunRepositoryTests {
 	@BeforeEach
 	@AfterEach
 	void cleanTable() {
-		// o banco em memória é compartilhado entre as classes de teste
+		// o banco é compartilhado entre as classes de teste do mesmo contexto
 		this.repository.deleteAll();
 	}
 
@@ -94,18 +94,18 @@ class SyncRunRepositoryTests {
 	}
 
 	@Test
-	void storesSourceAndStatusAsTextAndOverflowAsInteger() {
+	void storesSourceAndStatusAsTextAndOverflowAsBoolean() {
 		SyncRun run = new SyncRun(Source.MEU_PADRINHO, BASE);
 		run.succeed(BASE.plusSeconds(1), 1, 1, 0, 0, true, null);
 		this.repository.saveAndFlush(run);
 
 		String source = this.jdbc.queryForObject("SELECT source FROM sync_run", String.class);
 		String status = this.jdbc.queryForObject("SELECT status FROM sync_run", String.class);
-		Integer overflow = this.jdbc.queryForObject("SELECT overflow FROM sync_run", Integer.class);
+		Boolean overflow = this.jdbc.queryForObject("SELECT overflow FROM sync_run", Boolean.class);
 
 		assertThat(source).isEqualTo("MEU_PADRINHO");
 		assertThat(status).isEqualTo("SUCCEEDED");
-		assertThat(overflow).isEqualTo(1);
+		assertThat(overflow).isTrue();
 	}
 
 	@Test

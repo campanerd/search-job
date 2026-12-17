@@ -1,6 +1,8 @@
 package br.com.searchjob.sync;
 
 import br.com.searchjob.job.enums.Source;
+import org.springframework.jdbc.core.JdbcTemplate;
+import br.com.searchjob.support.TestTables;
 import br.com.searchjob.job.model.Job;
 import br.com.searchjob.job.repository.JobRepository;
 import br.com.searchjob.job.repository.JobTechnologyRepository;
@@ -48,10 +50,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * The manual sync through the API, with a fake source (no network) and an executor that
  * only runs the work when the test says so.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:sqlite::memory:")
+@SpringBootTest
 @AutoConfigureMockMvc
 @Import(SyncTestConfiguration.class)
 class SyncControllerTests {
+
+	@Autowired
+	private JdbcTemplate jdbcTemplate;
 
 	@Autowired
 	private MockMvc mockMvc;
@@ -96,17 +101,11 @@ class SyncControllerTests {
 		this.userId = this.userRepository.save(new User("Davi")).getId();
 	}
 
-	// O banco em memória é compartilhado entre as classes de teste: filhos antes dos pais
+	// O banco é compartilhado entre as classes de teste do mesmo contexto: filhos antes
+	// dos pais
 	@AfterEach
 	void cleanTables() {
-		this.runRepository.deleteAll();
-		this.searchRepository.deleteAll();
-		this.jobTechnologyRepository.deleteAll();
-		this.jobRepository.deleteAll();
-		this.profileTechnologyRepository.deleteAll();
-		this.profileRepository.deleteAll();
-		this.technologyRepository.deleteAll();
-		this.userRepository.deleteAll();
+		TestTables.clear(this.jdbcTemplate);
 	}
 
 	// ---- start: answers right away, works in the background

@@ -12,14 +12,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
-@SpringBootTest(properties = "spring.datasource.url=jdbc:sqlite::memory:")
+@SpringBootTest
 class ProfileTechnologyRepositoryTests {
 
 	@Autowired
@@ -129,8 +129,7 @@ class ProfileTechnologyRepositoryTests {
 		assertThatThrownBy(() -> this.jdbcTemplate.update(
 				"INSERT INTO profile_technology (profile_id, technology_id, requirement) VALUES (?, ?, ?)",
 				profile.getId(), java.getId(), "PREFERRED"))
-			.isInstanceOf(DataAccessException.class)
-			.hasMessageContaining("UNIQUE constraint failed");
+			.isInstanceOf(DataIntegrityViolationException.class);
 	}
 
 	@Test

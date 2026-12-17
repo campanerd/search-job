@@ -1,6 +1,8 @@
 package br.com.searchjob.sync.service;
 
 import br.com.searchjob.profile.enums.Area;
+import org.springframework.jdbc.core.JdbcTemplate;
+import br.com.searchjob.support.TestTables;
 import br.com.searchjob.profile.enums.ContractType;
 import br.com.searchjob.profile.enums.Level;
 import br.com.searchjob.profile.enums.Requirement;
@@ -28,8 +30,11 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-@SpringBootTest(properties = "spring.datasource.url=jdbc:sqlite::memory:")
+@SpringBootTest
 class SyncFilterBuilderTests {
+
+	@Autowired
+	private JdbcTemplate jdbcTemplate;
 
 	@Autowired
 	private SyncFilterBuilder builder;
@@ -54,13 +59,11 @@ class SyncFilterBuilderTests {
 		this.userId = this.userRepository.save(new User("Davi")).getId();
 	}
 
-	// O banco em memória é compartilhado entre as classes de teste: filhos antes dos pais
+	// O banco é compartilhado entre as classes de teste do mesmo contexto: filhos antes
+	// dos pais
 	@AfterEach
 	void cleanTables() {
-		this.profileTechnologyRepository.deleteAll();
-		this.profileRepository.deleteAll();
-		this.technologyRepository.deleteAll();
-		this.userRepository.deleteAll();
+		TestTables.clear(this.jdbcTemplate);
 	}
 
 	@Test

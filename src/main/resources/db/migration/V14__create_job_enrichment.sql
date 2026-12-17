@@ -3,7 +3,7 @@
 -- Uma linha por vaga e metodo; technologies_found guarda quantas tecnologias a leitura ligou
 -- a vaga (0 tambem e uma marca: a vaga foi lida e nada foi achado).
 CREATE TABLE job_enrichment (
-      job_id             INTEGER NOT NULL REFERENCES job (id),
+      job_id             BIGINT NOT NULL REFERENCES job (id),
       method             VARCHAR(10) NOT NULL,
       technologies_found INTEGER NOT NULL,
       created_at         TIMESTAMP NOT NULL,

@@ -6,7 +6,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 
 /** The AI is turned on but there is no key (the variable AI_API_KEY is not set). */
-@SpringBootTest(properties = { "spring.datasource.url=jdbc:sqlite::memory:", "ai.enabled=true", "ai.api-key=" })
+@SpringBootTest(properties = { "ai.enabled=true", "ai.api-key=" })
 @AutoConfigureMockMvc
 @Import(AiTestConfiguration.class)
 class AiWithoutKeyTests extends AiUnavailableTestSupport {

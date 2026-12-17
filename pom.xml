@@ -42,9 +42,14 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-flyway</artifactId>
         </dependency>
+        <!-- Postgres: o Flyway 10+ traz o suporte a cada banco em um módulo próprio -->
         <dependency>
-            <groupId>org.xerial</groupId>
-            <artifactId>sqlite-jdbc</artifactId>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-database-postgresql</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
             <scope>runtime</scope>
         </dependency>
 
@@ -65,13 +70,15 @@
             <artifactId>spring-boot-starter-webmvc-test</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- Os testes rodam num Postgres de verdade, em container (precisa do Docker) -->
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-jpa</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.hibernate.orm</groupId>
-            <artifactId>hibernate-community-dialects</artifactId>
         </dependency>
         <dependency>
             <groupId>org.projectlombok</groupId>
@@ -119,6 +126,17 @@
                                 <goals>
                                     <goal>start</goal>
                                 </goals>
+                                <configuration>
+                                    <!-- O app sobe com um Postgres próprio, em container (jdbc:tc: do
+                                         Testcontainers); por isso precisa do classpath de teste e do Docker -->
+                                    <useTestClasspath>true</useTestClasspath>
+                                    <arguments>
+                                        <argument>--spring.datasource.url=jdbc:tc:postgresql:17-alpine:///searchjob</argument>
+                                        <argument>--spring.datasource.driver-class-name=org.testcontainers.jdbc.ContainerDatabaseDriver</argument>
+                                        <argument>--spring.datasource.username=test</argument>
+                                        <argument>--spring.datasource.password=test</argument>
+                                    </arguments>
+                                </configuration>
                             </execution>
                             <execution>
                                 <id>stop-app</id>

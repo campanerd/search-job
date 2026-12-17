@@ -17,8 +17,8 @@ public class TechnologyQuery {
 
 	/**
 	 * Tecnologias ordenadas por nome (sem diferenciar maiúsculas), até {@code limit}.
-	 * {@code name} é opcional: parte do nome, sem diferenciar maiúsculas. Limitação: o
-	 * SQLite só ignora maiúsculas e minúsculas de letras ASCII.
+	 * {@code name} é opcional: parte do nome, sem diferenciar maiúsculas. Não ignora
+	 * acentos ("acao" não acha "ação").
 	 */
 	@Transactional(readOnly = true)
 	public List<Technology> listTechnologies(String name, int limit) {

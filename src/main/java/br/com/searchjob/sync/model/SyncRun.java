@@ -22,7 +22,6 @@ public class SyncRun {
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
-	@Column(columnDefinition = "INTEGER")
 	private Long id;
 
 	@Enumerated(EnumType.STRING)
@@ -59,7 +58,7 @@ public class SyncRun {
 	 * True when every job read was new and the source said it had more, so some job may
 	 * have been left behind.
 	 */
-	@Column(nullable = false, columnDefinition = "INTEGER")
+	@Column(nullable = false)
 	private boolean overflow;
 
 	/**

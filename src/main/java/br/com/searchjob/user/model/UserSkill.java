@@ -21,13 +21,12 @@ public class UserSkill {
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
-	@Column(columnDefinition = "INTEGER")
 	private Long id;
 
-	@Column(nullable = false, columnDefinition = "INTEGER", updatable = false)
+	@Column(nullable = false, updatable = false)
 	private Long userId;
 
-	@Column(nullable = false, columnDefinition = "INTEGER", updatable = false)
+	@Column(nullable = false, updatable = false)
 	private Long technologyId;
 
 	@Enumerated(EnumType.STRING)

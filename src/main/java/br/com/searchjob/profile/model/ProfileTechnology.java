@@ -19,18 +19,16 @@ import lombok.NoArgsConstructor;
 public class ProfileTechnology {
 
 	@Id
-	@Column(columnDefinition = "INTEGER")
 	private Long profileId;
 
 	@Id
-	@Column(columnDefinition = "INTEGER")
 	private Long technologyId;
 
 	@Enumerated(EnumType.STRING)
 	@Column(nullable = false, length = 20)
 	private Requirement requirement;
 
-	@Column(nullable = false, columnDefinition = "INTEGER")
+	@Column(nullable = false)
 	private int weight;
 
 	public ProfileTechnology(Long profileId, Long technologyId, Requirement requirement) {

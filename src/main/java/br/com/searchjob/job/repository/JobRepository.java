@@ -45,7 +45,7 @@ public interface JobRepository extends JpaRepository<Job, Long>, JpaSpecificatio
 	 * the enrichment mark {@code done} (for example TEXT, the cheap reading that must
 	 * come first) and no mark of the method {@code missing}, each with how new it is
 	 * (publication date, or the sync date when the source gave none). The caller orders
-	 * them. The ids go in blocks (SQLite limits the variables of a query to about 999).
+	 * them. The ids go in blocks (a query has a limit of variables).
 	 */
 	@Query("""
 			select j.id as id, coalesce(j.publishedAt, j.syncedAt) as recency from Job j

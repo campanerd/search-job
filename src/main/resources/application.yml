@@ -2,16 +2,18 @@ spring:
   application:
     name: search-job
   datasource:
-    url: jdbc:sqlite:data/search-job.db
+    # Postgres local do docker-compose.yml (docker compose up -d). Em produção, troque tudo por
+    # variáveis de ambiente (SPRING_DATASOURCE_URL, SPRING_DATASOURCE_USERNAME e SPRING_DATASOURCE_PASSWORD).
+    url: jdbc:postgresql://localhost:5432/searchjob
+    username: searchjob
+    password: searchjob
     hikari:
-      # SQLite aceita uma escrita por vez; mais de uma conexão só gera "database is locked"
-      maximum-pool-size: 1
+      # Poucas conexões: o plano grátis do banco hospedado limita quantas ficam abertas ao mesmo tempo
+      maximum-pool-size: 5
   flyway:
     enabled: true
     locations: classpath:db/migration
   jpa:
-    # O Hibernate não traz dialeto do SQLite no núcleo; vem do hibernate-community-dialects
-    database-platform: org.hibernate.community.dialect.SQLiteDialect
     hibernate:
       # O Flyway cria as tabelas; o Hibernate só confere se batem com as entidades
       ddl-auto: validate

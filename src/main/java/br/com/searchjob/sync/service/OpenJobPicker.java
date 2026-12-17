@@ -41,7 +41,7 @@ public class OpenJobPicker {
 	private static final Logger log = LoggerFactory.getLogger(OpenJobPicker.class);
 
 	/**
-	 * SQLite limits the variables of a query (about 999): ids go in blocks of this size.
+	 * A query has a limit of variables: ids go in blocks of this size.
 	 */
 	static final int BLOCK_SIZE = 500;
 

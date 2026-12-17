@@ -33,8 +33,7 @@ public class JobController {
 	@Operation(summary = "List jobs",
 			description = "Paginated list, newest first (jobs without a publication date come last). "
 					+ "Only active jobs unless active=false. Every filter is optional; enum values are upper case. "
-					+ "The title filter is a case-insensitive part of the title "
-					+ "(accents are compared as typed: SQLite only ignores case of ASCII letters).")
+					+ "The title filter is a case-insensitive part of the title " + "(accents are compared as typed).")
 	@ApiResponse(responseCode = "200", description = "Page of jobs (items is empty if none match)")
 	@ApiResponse(responseCode = "400",
 			description = "Invalid enum value or boolean, negative page, or size outside 1 to 100")

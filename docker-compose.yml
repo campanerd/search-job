@@ -1,0 +1,16 @@
+# Postgres local para desenvolver (docker compose up -d). Os valores batem com o application.yml.
+# Só serve para a sua máquina: não use esta senha em nenhum servidor.
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: searchjob
+      POSTGRES_USER: searchjob
+      POSTGRES_PASSWORD: searchjob
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - search-job-pgdata:/var/lib/postgresql/data
+
+volumes:
+  search-job-pgdata:

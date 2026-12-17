@@ -23,7 +23,6 @@ import java.time.LocalDateTime;
 public class JobEnrichment {
 
 	@Id
-	@Column(columnDefinition = "INTEGER")
 	private Long jobId;
 
 	@Id

@@ -6,8 +6,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.Optional;
 
 /**
- * On SQLite, saving a second search with an existing {@code queryKey} fails with a
- * {@code JpaSystemException} ("UNIQUE constraint failed"), not with
+ * Saving a second search with an existing {@code queryKey} fails with a
  * {@code DataIntegrityViolationException}. The service must call {@link #findByQueryKey}
  * before inserting, and must not catch the exception.
  */

@@ -19,7 +19,6 @@ import java.time.LocalDateTime;
 public class JobAnalysis {
 
 	@Id
-	@Column(columnDefinition = "INTEGER")
 	private Long jobId;
 
 	@Column(nullable = false, columnDefinition = "TEXT")

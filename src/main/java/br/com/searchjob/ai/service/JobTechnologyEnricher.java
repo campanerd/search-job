@@ -94,7 +94,7 @@ public class JobTechnologyEnricher {
 	/** Answers that cannot be used, in a row, that stop the loop. */
 	static final int MAX_CONSECUTIVE_FAILURES = 3;
 
-	/** SQLite limits the variables of a query (about 999): ids go in blocks. */
+	/** A query has a limit of variables: ids go in blocks. */
 	static final int CHUNK_SIZE = 500;
 
 	/**

@@ -1,1 +1,2 @@
 org.springframework.context.ApplicationContextInitializer=br.com.searchjob.support.PostgresTestInitializer
+org.springframework.test.context.TestExecutionListener=br.com.searchjob.support.EmptyDatabaseTestListener

@@ -8,7 +8,8 @@ services:
       POSTGRES_USER: searchjob
       POSTGRES_PASSWORD: searchjob
     ports:
-      - "127.0.0.1:5432:5432"
+      # 5440 e nao a 5432 (a padrao), que costuma estar ocupada por um Postgres instalado na maquina
+      - "127.0.0.1:5440:5432"
     volumes:
       - search-job-pgdata:/var/lib/postgresql/data
 

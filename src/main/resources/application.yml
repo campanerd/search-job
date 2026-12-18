@@ -4,7 +4,7 @@ spring:
   datasource:
     # Postgres local do docker-compose.yml (docker compose up -d). Em produção, troque tudo por
     # variáveis de ambiente (SPRING_DATASOURCE_URL, SPRING_DATASOURCE_USERNAME e SPRING_DATASOURCE_PASSWORD).
-    url: jdbc:postgresql://localhost:5432/searchjob
+    url: jdbc:postgresql://localhost:5440/searchjob
     username: searchjob
     password: searchjob
     hikari:

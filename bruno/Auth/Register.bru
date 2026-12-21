@@ -1,0 +1,47 @@
+meta {
+  name: Register
+  type: http
+  seq: 1
+  tags: [
+    Auth
+  ]
+}
+
+post {
+  url: {{baseUrl}}/auth/register
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "name": "Ana Souza {{$timestamp}}",
+    "email": "{{authEmail}}",
+    "password": "{{authPassword}}"
+  }
+}
+
+script:pre-request {
+  // a new account each run; Log in uses the same e-mail and password
+  bru.setVar("authEmail", "ana." + Date.now() + "@example.com");
+  bru.setVar("authPassword", "local test password 123");
+}
+
+assert {
+  res.status: eq 201
+}
+
+tests {
+  test("returns the account without the password", function() {
+    const body = res.getBody();
+    expect(body.id).to.be.a("number");
+    expect(body.email).to.equal(bru.getVar("authEmail"));
+    expect(body).to.not.have.property("password");
+    expect(body).to.not.have.property("passwordHash");
+  });
+}
+
+docs {
+  Creates an account. The name is unique ignoring case (up to 100 characters); the e-mail is unique ignoring case and stored in lower case; the password has 12 to 72 characters (at most 72 bytes) and cannot be the e-mail or the name. It does not log in: call Log in next.
+  Errors: 400 for a blank or invalid field; 409 if the e-mail or the name is in use; 429 after too many accounts from the same IP (see Retry-After).
+}

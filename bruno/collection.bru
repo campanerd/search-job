@@ -3,5 +3,14 @@ meta {
 }
 
 auth {
-  mode: none
+  mode: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  Every request sends the access token of the collection ({{accessToken}}).
+  Run Auth > Register and Auth > Log in first: Log in stores the token. It lasts 15 minutes; run Auth > Refresh session (or Log in) again after that.
 }

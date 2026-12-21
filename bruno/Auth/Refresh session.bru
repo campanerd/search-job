@@ -1,0 +1,36 @@
+meta {
+  name: Refresh session
+  type: http
+  seq: 4
+  tags: [
+    Auth
+  ]
+}
+
+post {
+  url: {{baseUrl}}/auth/refresh
+  body: none
+  auth: none
+}
+
+script:post-response {
+  if (res.getStatus() === 200) {
+    bru.setVar("accessToken", res.getBody().accessToken);
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+tests {
+  test("returns a new access token and a new refresh cookie", function() {
+    expect(res.getBody().accessToken).to.be.a("string");
+    expect(String(res.getHeader("set-cookie"))).to.contain("refresh_token=");
+  });
+}
+
+docs {
+  Trades the refresh token of the cookie (Bruno keeps it from Log in) for a new access token and a new refresh token; the old one stops working. Reusing an old refresh token logs out every device of that session.
+  Errors: 401 for a missing, invalid, expired or reused refresh token; 429 after too many attempts.
+}

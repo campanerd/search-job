@@ -1,5 +1,8 @@
 package br.com.searchjob.sync;
 
+import br.com.searchjob.auth.config.SyncTokenAuthorizationManager;
+import static br.com.searchjob.support.LoggedInMockMvcConfiguration.SYNC_TOKEN;
+
 import br.com.searchjob.job.enums.Source;
 import org.springframework.jdbc.core.JdbcTemplate;
 import br.com.searchjob.support.TestTables;
@@ -38,7 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * {@code POST /sync/verify} (issue #51) through the API, with a fake source and an
  * executor that only runs the work when the test says so.
  */
-@SpringBootTest
+@SpringBootTest(properties = "auth.sync-token=" + SYNC_TOKEN)
 @AutoConfigureMockMvc
 @Import(SyncTestConfiguration.class)
 class SyncVerifyControllerTests {
@@ -115,7 +118,8 @@ class SyncVerifyControllerTests {
 	void worksWithoutABodyAndWithAnExplicitSource() throws Exception {
 		this.source.respondToOpenCheckWith((found) -> Optional.of(true));
 
-		this.mockMvc.perform(post("/sync/verify")).andExpect(status().isAccepted());
+		this.mockMvc.perform(post("/sync/verify").header(SyncTokenAuthorizationManager.HEADER, SYNC_TOKEN))
+			.andExpect(status().isAccepted());
 		this.executor.drain();
 		verifyWith("{\"source\":\"MEU_PADRINHO\"}").andExpect(status().isAccepted());
 	}
@@ -151,7 +155,8 @@ class SyncVerifyControllerTests {
 
 		startVerification().andExpect(status().isAccepted());
 
-		this.mockMvc.perform(post("/sync")).andExpect(status().isConflict());
+		this.mockMvc.perform(post("/sync").header(SyncTokenAuthorizationManager.HEADER, SYNC_TOKEN))
+			.andExpect(status().isConflict());
 	}
 
 	@Test
@@ -195,11 +200,13 @@ class SyncVerifyControllerTests {
 	}
 
 	private ResultActions startVerification() throws Exception {
-		return this.mockMvc.perform(post("/sync/verify"));
+		return this.mockMvc.perform(post("/sync/verify").header(SyncTokenAuthorizationManager.HEADER, SYNC_TOKEN));
 	}
 
 	private ResultActions verifyWith(String json) throws Exception {
-		return this.mockMvc.perform(post("/sync/verify").contentType(MediaType.APPLICATION_JSON).content(json));
+		return this.mockMvc.perform(post("/sync/verify").header(SyncTokenAuthorizationManager.HEADER, SYNC_TOKEN)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content(json));
 	}
 
 }

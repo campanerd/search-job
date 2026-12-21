@@ -77,70 +77,6 @@ Desde o começo, algumas decisões guiaram o desenho:
 | **Organização por domínio**       | Cada assunto (`job`, `profile`, `user`...) tem as suas camadas; o código de uma área fica junto.              |
 | **Testes contra um Postgres real** | Os testes sobem o Postgres 17 com Testcontainers, o mesmo banco do uso normal, e não um banco de mentira.    |
 
-## Funcionalidades
-
-<details open>
-<summary><strong>Perfis de busca</strong></summary>
-
-- Vários perfis por pessoa, com nome único por pessoa (sem diferenciar maiúsculas).
-- Filtros: **nível** (de estágio a coordenação), **área**, **modalidade** (remoto, híbrido, presencial), **contrato** (CLT ou PJ),
-  cidade, estado e salário mínimo.
-- **Tecnologias** de três tipos: _obrigatória_ (a vaga que não tem sai), _evitar_ (a vaga que tem sai) e _desejável_ (soma o peso
-  de 1 a 10 que você escolher).
-- Um campo de texto livre com o que você procura, que a IA lê para sugerir filtros e tecnologias.
-
-</details>
-
-<details open>
-<summary><strong>Vagas e nota de encaixe</strong></summary>
-
-- Lista de vagas por perfil, da maior nota para a menor; em empate, vem primeiro quem tem as tecnologias conhecidas e a mais recente.
-- Filtros por título, nível e modalidade, e paginação com tamanho limitado.
-- Vaga com um dado desconhecido não é eliminada por isso: a resposta diz quais campos ficaram sem informação.
-- Cada vaga mostra quais tecnologias do perfil ela cumpre e quais faltam.
-
-</details>
-
-<details open>
-<summary><strong>Candidaturas</strong></summary>
-
-- Estados: **salva**, **candidatei**, **entrevista**, **recusada** e **descartada**, com anotações.
-- Um quadro por situação, com o que pede atenção em destaque (entrevista marcada, vaga salva sem candidatura).
-
-</details>
-
-<details open>
-<summary><strong>Habilidades e IA</strong></summary>
-
-- Suas habilidades, cada uma com um nível: estudando, básico, intermediário ou avançado.
-- **Analisar uma vaga**: a IA lista os requisitos da vaga e compara com as suas habilidades.
-- **Rascunhar respostas** de formulários de candidatura, usando só o que está no seu perfil e nas suas habilidades.
-- **Sugerir o perfil** a partir de um texto livre e **ligar tecnologias** às vagas que vieram sem elas.
-- Cliente compatível com a API de chat da OpenAI, desligado por padrão, com limite diário de chamadas e de tamanho de texto.
-
-</details>
-
-<details open>
-<summary><strong>Sincronização de vagas</strong></summary>
-
-- `POST /sync` busca as vagas novas, para um perfil ou para todos, e responde na hora enquanto trabalha em segundo plano.
-- Cada rodada é registrada (`sync_run`), com o que entrou e o que falhou, e pode ser consultada em `/sync/runs`.
-- `POST /sync/verify` confere se as vagas de interesse continuam abertas.
-- Agendamento diário opcional (`sync.schedule.enabled`), com o horário em formato cron.
-- Cada fonte tem os seus limites: intervalo entre chamadas, número de páginas, tentativas e espera quando a fonte pede calma.
-
-</details>
-
-<details open>
-<summary><strong>Login e segurança</strong></summary>
-
-- Cadastro e login com **e-mail e senha** (BCrypt), **token de acesso** (JWT de 15 minutos) e **token de renovação** em cookie
-  `HttpOnly` e `SameSite=Strict`, com rotação a cada uso e revogação da sessão inteira se um token já usado reaparecer.
-- A mesma resposta para e-mail desconhecido e senha errada, limite de tentativas por IP e por conta, e cabeçalhos de segurança.
-- `POST /sync` exige um token de serviço (`X-Sync-Token`), pensado para um agendador externo.
-
-</details>
-
 ## Telas
 
 O front-end fica em [outro repositório](https://github.com/campanerd/search-job-web). Os prints abaixo usam dados fictícios.
@@ -259,60 +195,10 @@ traz fica nulo. Todas vêm **desligadas** e se ligam por configuração (`sync.<
 
 Antes de ligar uma fonte, confira os termos de uso dela e respeite os limites configurados.
 
-## Primeiros passos
-
-Você precisa de **Java 26**, **Maven**, **Docker** (para o Postgres) e, para o front-end, **Node.js**.
-
-### Rodar o back-end
-
-```bash
-# 1. Postgres local (porta 5440, para não colidir com um Postgres instalado na máquina)
-docker compose up -d
-
-# 2. API em http://127.0.0.1:8765
-mvn spring-boot:run
-```
-
-Sem configurar nada, o app usa um banco vazio e uma chave de login aleatória por execução (os logins caem quando ele reinicia).
-Para que tudo fique estável, defina as variáveis de ambiente:
-
-| Variável         | Para quê                                                                                     |
-| ---------------- | -------------------------------------------------------------------------------------------- |
-| `JWT_SECRET`     | Chave que assina os tokens de acesso (obrigatória no perfil `prod`; pelo menos 32 bytes).    |
-| `SYNC_TOKEN`     | Token do cabeçalho `X-Sync-Token` de `POST /sync` (pelo menos 32 caracteres).                |
-| `AI_API_KEY`     | Chave do serviço de IA (só se `ai.enabled=true`).                                            |
-| `ITJOBS_API_KEY` | Chave do ITJobs.pt (só se a fonte estiver ligada).                                           |
-
-Nunca coloque chaves ou senhas no código nem no Git.
-
-### Rodar o front-end
-
-```bash
-git clone https://github.com/campanerd/search-job-web.git
-cd search-job-web
-npm install
-npm run dev    # http://127.0.0.1:5173, com as chamadas /api indo para o back na porta 8765
-```
-
 ### Documentação da API
 
 - **Swagger UI**: <http://127.0.0.1:8765/swagger-ui.html> (e o JSON em `/v3/api-docs`).
 - **Bruno**: abra a pasta [`bruno/`](bruno) no Bruno e escolha o ambiente `local`. A pasta `Auth` roda primeiro e guarda o token.
-
-### Testes e formato
-
-```bash
-mvn -B -ntp verify                 # todos os testes (precisa do Docker, por causa do Testcontainers)
-mvn spring-javaformat:validate     # confere o formato (Spring Java Format)
-mvn spring-javaformat:apply        # corrige o formato
-```
-
-## Próximos passos
-
-- [ ] Cada pessoa ver só os próprios dados ([#92](https://github.com/campanerd/search-job/issues/92)).
-- [ ] "Esqueci minha senha" ([#94](https://github.com/campanerd/search-job/issues/94)).
-- [ ] Entrar com o Google ([#95](https://github.com/campanerd/search-job/issues/95)).
-- [ ] Hospedagem (Dockerfile e perfil `prod`) e um agendador externo para a busca diária.
 
 ## Licença
 

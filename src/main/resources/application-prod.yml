@@ -1,0 +1,34 @@
+# Produção (ative com SPRING_PROFILES_ACTIVE=prod). Os dados do banco vêm de SPRING_DATASOURCE_URL,
+# SPRING_DATASOURCE_USERNAME e SPRING_DATASOURCE_PASSWORD; os do login, de JWT_SECRET e SYNC_TOKEN.
+spring:
+  datasource:
+    hikari:
+      data-source-properties:
+        # Conexão com o banco só criptografada
+        sslmode: require
+
+server:
+  # Atrás do proxy da hospedagem: o IP do visitante (para o limite de tentativas) e o HTTPS
+  # vêm dos cabeçalhos X-Forwarded-*, aceitos só de proxies da rede interna
+  forward-headers-strategy: native
+
+auth:
+  jwt:
+    # Sem JWT_SECRET o app não sobe
+    require-secret: true
+  refresh-token:
+    cookie-secure: true
+
+# Sem Swagger nem descrição da API em produção: não entregar o mapa da API a quem não precisa
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+# Nada de SQL, parâmetros ou requisições no log: eles teriam e-mails e hashes
+logging:
+  level:
+    org.springframework.web.servlet.DispatcherServlet: INFO
+    org.hibernate.SQL: WARN
+    org.hibernate.orm.jdbc.bind: WARN

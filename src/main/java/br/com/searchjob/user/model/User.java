@@ -25,6 +25,14 @@ public class User {
 	@Column(columnDefinition = "TEXT")
 	private String about;
 
+	// null only for users created before login: they cannot log in
+	@Column(length = 254)
+	private String email;
+
+	// BCrypt hash; the password itself is never stored
+	@Column(length = 100)
+	private String passwordHash;
+
 	@CreationTimestamp
 	private LocalDateTime createdAt;
 
@@ -33,6 +41,12 @@ public class User {
 
 	public User(String name) {
 		this.name = name;
+	}
+
+	public User(String name, String email, String passwordHash) {
+		this.name = name;
+		this.email = email;
+		this.passwordHash = passwordHash;
 	}
 
 	public void rename(String name) {

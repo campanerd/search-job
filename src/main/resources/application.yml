@@ -26,6 +26,20 @@ server:
   address: 127.0.0.1
   port: 8765
 
+# Login. Os segredos vêm SÓ de variável de ambiente; nunca escreva os valores aqui nem no git.
+# JWT_SECRET: pelo menos 32 bytes (gere com: openssl rand -base64 48). Sem ele, o app local usa uma chave
+# aleatória e os logins caem quando o app reinicia. SYNC_TOKEN: pelo menos 32 caracteres; sem ele,
+# ninguém consegue iniciar o sync (POST /sync e POST /sync/verify exigem o cabeçalho X-Sync-Token).
+auth:
+  jwt:
+    secret: ${JWT_SECRET:}
+    access-token-ttl: 15m
+  refresh-token:
+    ttl: 30d
+    # Local é http, então o cookie não pode exigir HTTPS; o perfil prod liga isto
+    cookie-secure: false
+  sync-token: ${SYNC_TOKEN:}
+
 logging:
   level:
     # Cada requisição (ex.: GET "/users/1" e o status da resposta)

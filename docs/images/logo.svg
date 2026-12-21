@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 52 52" width="104" height="104" role="img" aria-label="rumo">
+  <circle cx="26" cy="26" r="24" fill="#FFF8EC" stroke="#1B1B3A" stroke-width="2"/>
+  <circle cx="26" cy="26" r="17" fill="none" stroke="#1B1B3A" stroke-opacity="0.15" stroke-width="2" stroke-dasharray="2 5"/>
+  <path d="M26 26 L37 15 L30 29 Z" fill="#FFC83D" stroke="#1B1B3A" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M26 26 L15 37 L22 23 Z" fill="#FF7A59" stroke="#1B1B3A" stroke-width="2" stroke-linejoin="round"/>
+  <circle cx="26" cy="26" r="3" fill="#1B1B3A"/>
+</svg>

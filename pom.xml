@@ -53,6 +53,16 @@
             <scope>runtime</scope>
         </dependency>
 
+        <!-- Login: Spring Security, e o resource server valida o JWT (access token) de cada requisição -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-oauth2-resource-server</artifactId>
+        </dependency>
+
         <!-- Gera a descrição OpenAPI (/v3/api-docs) e serve o Swagger UI (/swagger-ui.html) -->
         <dependency>
             <groupId>org.springdoc</groupId>
@@ -68,6 +78,11 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webmvc-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security-test</artifactId>
             <scope>test</scope>
         </dependency>
         <!-- Os testes rodam num Postgres de verdade, em container (precisa do Docker) -->

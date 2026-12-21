@@ -2,10 +2,15 @@ meta {
   name: Sync
 }
 
+headers {
+  X-Sync-Token: {{syncToken}}
+}
+
 auth {
   mode: inherit
 }
 
 docs {
-  Fetch the newest jobs from the sources and store the new ones
+  Fetch the newest jobs from the sources and store the new ones.
+  Start sync and Start open-job check need the service token: set syncToken in the local environment (a secret, kept out of the file) to the same value as SYNC_TOKEN in the app.
 }

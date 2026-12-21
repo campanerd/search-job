@@ -12,9 +12,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 public final class TestTables {
 
 	// Children first: each table only points to the ones further down the list
-	private static final List<String> CHILDREN_FIRST = List.of("application_answer", "job_analysis", "job_enrichment",
-			"job_application", "job_technology", "user_skill", "profile_technology", "profile", "app_user",
-			"technology", "job", "search", "sync_run");
+	private static final List<String> CHILDREN_FIRST = List.of("refresh_token", "application_answer", "job_analysis",
+			"job_enrichment", "job_application", "job_technology", "user_skill", "profile_technology", "profile",
+			"app_user", "technology", "job", "search", "sync_run");
 
 	private TestTables() {
 	}

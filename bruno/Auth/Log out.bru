@@ -1,0 +1,23 @@
+meta {
+  name: Log out
+  type: http
+  seq: 5
+  tags: [
+    Auth
+  ]
+}
+
+post {
+  url: {{baseUrl}}/auth/logout
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 204
+}
+
+docs {
+  Revokes the refresh token of the cookie and erases the cookie. Always 204. The access token in use still works until it expires (at most 15 minutes).
+  Runs last in the folder: after it, Refresh session answers 401 until the next Log in.
+}

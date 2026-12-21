@@ -1,0 +1,53 @@
+meta {
+  name: Log in
+  type: http
+  seq: 2
+  tags: [
+    Auth
+  ]
+}
+
+post {
+  url: {{baseUrl}}/auth/login
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "email": "{{authEmail}}",
+    "password": "{{authPassword}}"
+  }
+}
+
+script:post-response {
+  // every other request sends this token (collection auth)
+  if (res.getStatus() === 200) {
+    bru.setVar("accessToken", res.getBody().accessToken);
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+tests {
+  test("returns a bearer access token and keeps the refresh token out of the body", function() {
+    const body = res.getBody();
+    expect(body.accessToken).to.be.a("string");
+    expect(body.tokenType).to.equal("Bearer");
+    expect(body).to.not.have.property("refreshToken");
+  });
+
+  test("sets the refresh token in an HttpOnly cookie", function() {
+    const cookie = String(res.getHeader("set-cookie"));
+    expect(cookie).to.contain("refresh_token=");
+    expect(cookie).to.contain("HttpOnly");
+    expect(cookie).to.contain("SameSite=Strict");
+  });
+}
+
+docs {
+  Answers with a short access token (15 minutes) and sets the refresh token in an HttpOnly cookie. A wrong e-mail and a wrong password get the same 401.
+  Errors: 400 for a blank field; 401 for a wrong e-mail or password; 429 after too many attempts (see Retry-After).
+}

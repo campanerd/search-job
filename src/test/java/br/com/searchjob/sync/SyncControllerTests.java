@@ -1,5 +1,8 @@
 package br.com.searchjob.sync;
 
+import br.com.searchjob.auth.config.SyncTokenAuthorizationManager;
+import static br.com.searchjob.support.LoggedInMockMvcConfiguration.SYNC_TOKEN;
+
 import br.com.searchjob.job.enums.Source;
 import org.springframework.jdbc.core.JdbcTemplate;
 import br.com.searchjob.support.TestTables;
@@ -50,7 +53,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * The manual sync through the API, with a fake source (no network) and an executor that
  * only runs the work when the test says so.
  */
-@SpringBootTest
+@SpringBootTest(properties = "auth.sync-token=" + SYNC_TOKEN)
 @AutoConfigureMockMvc
 @Import(SyncTestConfiguration.class)
 class SyncControllerTests {
@@ -147,7 +150,8 @@ class SyncControllerTests {
 	void startWorksWithoutABody() throws Exception {
 		profile("Backend", Level.JUNIOR);
 
-		this.mockMvc.perform(post("/sync")).andExpect(status().isAccepted());
+		this.mockMvc.perform(post("/sync").header(SyncTokenAuthorizationManager.HEADER, SYNC_TOKEN))
+			.andExpect(status().isAccepted());
 	}
 
 	@Test
@@ -587,11 +591,13 @@ class SyncControllerTests {
 	// ---- helpers
 
 	private ResultActions startSync() throws Exception {
-		return this.mockMvc.perform(post("/sync"));
+		return this.mockMvc.perform(post("/sync").header(SyncTokenAuthorizationManager.HEADER, SYNC_TOKEN));
 	}
 
 	private ResultActions startSync(String body) throws Exception {
-		return this.mockMvc.perform(post("/sync").contentType(MediaType.APPLICATION_JSON).content(body));
+		return this.mockMvc.perform(post("/sync").header(SyncTokenAuthorizationManager.HEADER, SYNC_TOKEN)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content(body));
 	}
 
 	private ResultActions getRun(long id) throws Exception {

@@ -74,11 +74,29 @@ Table app_user {
   id integer [pk, increment]
   name text [not null, note: 'unique, ignoring case (COLLATE NOCASE)']
   about text [note: 'optional; free text with extra knowledge and experience, up to 4000 characters']
+  email varchar(254) [note: 'unique, ignoring case; null only for users created before login (they cannot log in)']
+  password_hash varchar(100) [note: 'BCrypt; never the password itself']
   created_at timestamp [not null]
   updated_at timestamp [not null]
 
   indexes {
     name [unique]
+    email [unique]
+  }
+}
+
+Table refresh_token {
+  id integer [pk, increment]
+  user_id integer [not null, ref: > app_user.id, note: 'deleted with the user']
+  token_hash varchar(64) [not null, unique, note: 'SHA-256 of the token; the token itself lives only in the browser cookie']
+  family_id varchar(36) [not null, note: 'every rotation keeps the family; reusing a revoked token revokes the whole family']
+  expires_at timestamp [not null]
+  revoked_at timestamp [note: 'null while the token can still be used']
+  created_at timestamp [not null]
+
+  indexes {
+    family_id
+    user_id
   }
 }
 

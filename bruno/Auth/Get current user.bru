@@ -1,0 +1,28 @@
+meta {
+  name: Get current user
+  type: http
+  seq: 3
+  tags: [
+    Auth
+  ]
+}
+
+get {
+  url: {{baseUrl}}/auth/me
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+}
+
+tests {
+  test("returns the logged-in user with the e-mail", function() {
+    expect(res.getBody().email).to.equal(bru.getVar("authEmail"));
+  });
+}
+
+docs {
+  The logged-in user, with the e-mail. 401 without a valid access token.
+}

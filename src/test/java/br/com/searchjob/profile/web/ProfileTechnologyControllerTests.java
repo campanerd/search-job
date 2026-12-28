@@ -4,6 +4,7 @@ import br.com.searchjob.profile.repository.ProfileRepository;
 import br.com.searchjob.profile.repository.ProfileTechnologyRepository;
 import br.com.searchjob.technology.repository.TechnologyRepository;
 import br.com.searchjob.user.repository.UserRepository;
+import br.com.searchjob.support.LoggedInMockMvcConfiguration;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,6 +51,7 @@ class ProfileTechnologyControllerTests {
 	void cleanTablesAndCreateProfile() throws Exception {
 		cleanTables();
 		this.userId = createUser("Davi");
+		LoggedInMockMvcConfiguration.loginAs(this.userId);
 		this.profileId = createProfile("Java Backend");
 	}
 
@@ -187,6 +189,23 @@ class ProfileTechnologyControllerTests {
 	}
 
 	@Test
+	void anotherUsersProfileIsNotFoundAndStaysUnchanged() throws Exception {
+		long otherUser = createUser("Bia");
+		LoggedInMockMvcConfiguration.loginAs(otherUser);
+		long otherProfile = createProfile("Bia Java");
+		replace(otherProfile, "[" + item("Java", "REQUIRED", null) + "]").andExpect(status().isOk());
+
+		LoggedInMockMvcConfiguration.loginAs(this.userId);
+		this.mockMvc.perform(get("/profiles/" + otherProfile + "/technologies")).andExpect(status().isNotFound());
+		replace(otherProfile, "[" + item("Go", "AVOID", null) + "]").andExpect(status().isNotFound());
+
+		LoggedInMockMvcConfiguration.loginAs(otherUser);
+		this.mockMvc.perform(get("/profiles/" + otherProfile + "/technologies"))
+			.andExpect(jsonPath("$.length()").value(1))
+			.andExpect(jsonPath("$[0].name").value("Java"));
+	}
+
+	@Test
 	void getsAnEmptyListForAProfileWithoutTechnologies() throws Exception {
 		this.mockMvc.perform(get("/profiles/" + this.profileId + "/technologies"))
 			.andExpect(status().isOk())
@@ -301,8 +320,7 @@ class ProfileTechnologyControllerTests {
 
 	private long createProfile(String name) throws Exception {
 		String body = this.mockMvc
-			.perform(post("/profiles").contentType(MediaType.APPLICATION_JSON)
-				.content("{\"userId\":" + this.userId + ",\"name\":\"" + name + "\"}"))
+			.perform(post("/profiles").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"" + name + "\"}"))
 			.andExpect(status().isCreated())
 			.andReturn()
 			.getResponse()

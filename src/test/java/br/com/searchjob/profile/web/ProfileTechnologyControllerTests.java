@@ -3,6 +3,7 @@ package br.com.searchjob.profile.web;
 import br.com.searchjob.profile.repository.ProfileRepository;
 import br.com.searchjob.profile.repository.ProfileTechnologyRepository;
 import br.com.searchjob.technology.repository.TechnologyRepository;
+import br.com.searchjob.user.model.User;
 import br.com.searchjob.user.repository.UserRepository;
 import br.com.searchjob.support.LoggedInMockMvcConfiguration;
 import com.jayway.jsonpath.JsonPath;
@@ -308,14 +309,8 @@ class ProfileTechnologyControllerTests {
 				+ ((weight != null) ? ",\"weight\":" + weight : "") + "}";
 	}
 
-	private long createUser(String name) throws Exception {
-		String body = this.mockMvc
-			.perform(post("/users").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"" + name + "\"}"))
-			.andExpect(status().isCreated())
-			.andReturn()
-			.getResponse()
-			.getContentAsString();
-		return ((Number) JsonPath.read(body, "$.id")).longValue();
+	private long createUser(String name) {
+		return this.userRepository.save(new User(name)).getId();
 	}
 
 	private long createProfile(String name) throws Exception {

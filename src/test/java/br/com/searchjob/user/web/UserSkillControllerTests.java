@@ -2,8 +2,10 @@ package br.com.searchjob.user.web;
 
 import br.com.searchjob.technology.model.Technology;
 import br.com.searchjob.technology.repository.TechnologyRepository;
+import br.com.searchjob.user.model.User;
 import br.com.searchjob.user.repository.UserRepository;
 import br.com.searchjob.user.repository.UserSkillRepository;
+import br.com.searchjob.support.LoggedInMockMvcConfiguration;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -80,7 +82,7 @@ class UserSkillControllerTests {
 			.andExpect(jsonPath("$[2].name").value("Spring"))
 			.andExpect(jsonPath("$[2].level").value("INTERMEDIATE"));
 
-		this.mockMvc.perform(get("/users/" + this.userId + "/skills"))
+		this.mockMvc.perform(get("/users/me/skills").with(LoggedInMockMvcConfiguration.as(this.userId)))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.length()").value(3))
 			.andExpect(jsonPath("$[0].name").value("java"))
@@ -102,7 +104,7 @@ class UserSkillControllerTests {
 
 	@Test
 	void getsAnEmptyListForAUserWithoutSkills() throws Exception {
-		this.mockMvc.perform(get("/users/" + this.userId + "/skills"))
+		this.mockMvc.perform(get("/users/me/skills").with(LoggedInMockMvcConfiguration.as(this.userId)))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.length()").value(0));
 	}
@@ -180,7 +182,7 @@ class UserSkillControllerTests {
 
 		replace(this.userId, "[]").andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
 
-		this.mockMvc.perform(get("/users/" + this.userId + "/skills"))
+		this.mockMvc.perform(get("/users/me/skills").with(LoggedInMockMvcConfiguration.as(this.userId)))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.length()").value(0));
 		assertThat(this.repository.count()).isZero();
@@ -194,7 +196,7 @@ class UserSkillControllerTests {
 		replace(this.userId, "[" + item("Java", "BASIC") + "]").andExpect(status().isOk());
 		replace(this.userId, "[]").andExpect(status().isOk());
 
-		this.mockMvc.perform(get("/users/" + otherUser + "/skills"))
+		this.mockMvc.perform(get("/users/me/skills").with(LoggedInMockMvcConfiguration.as(otherUser)))
 			.andExpect(jsonPath("$.length()").value(1))
 			.andExpect(jsonPath("$[0].name").value("Go"));
 	}
@@ -228,7 +230,7 @@ class UserSkillControllerTests {
 		replace(this.userId, "[" + item("Spring", "BASIC") + "," + item("spring", "ADVANCED") + "]")
 			.andExpect(status().isBadRequest());
 
-		this.mockMvc.perform(get("/users/" + this.userId + "/skills"))
+		this.mockMvc.perform(get("/users/me/skills").with(LoggedInMockMvcConfiguration.as(this.userId)))
 			.andExpect(jsonPath("$.length()").value(1))
 			.andExpect(jsonPath("$[0].name").value("Java"));
 		assertThat(this.technologyRepository.findByNameIgnoreCase("Spring")).isEmpty();
@@ -245,7 +247,8 @@ class UserSkillControllerTests {
 
 	@Test
 	void returnsNotFoundForUnknownUser() throws Exception {
-		this.mockMvc.perform(get("/users/999999/skills")).andExpect(status().isNotFound());
+		this.mockMvc.perform(get("/users/me/skills").with(LoggedInMockMvcConfiguration.as(999999)))
+			.andExpect(status().isNotFound());
 		replace(999999, "[" + item("Java", "BASIC") + "]").andExpect(status().isNotFound());
 		assertThat(this.technologyRepository.findByNameIgnoreCase("Java")).isEmpty();
 	}
@@ -267,11 +270,12 @@ class UserSkillControllerTests {
 			.andExpect(status().isOk());
 		replace(otherUser, "[" + item("Go", "INTERMEDIATE") + "]").andExpect(status().isOk());
 
-		this.mockMvc.perform(delete("/users/" + this.userId)).andExpect(status().isNoContent());
+		this.mockMvc.perform(delete("/users/me").with(LoggedInMockMvcConfiguration.as(this.userId)))
+			.andExpect(status().isNoContent());
 
 		assertThat(this.repository.findByUserId(this.userId)).isEmpty();
 		assertThat(this.repository.count()).isEqualTo(1);
-		this.mockMvc.perform(get("/users/" + otherUser + "/skills"))
+		this.mockMvc.perform(get("/users/me/skills").with(LoggedInMockMvcConfiguration.as(otherUser)))
 			.andExpect(jsonPath("$.length()").value(1))
 			.andExpect(jsonPath("$[0].name").value("Go"))
 			.andExpect(jsonPath("$[0].level").value("INTERMEDIATE"));
@@ -280,12 +284,14 @@ class UserSkillControllerTests {
 
 	@Test
 	void deletingAUserWithoutSkillsStillWorks() throws Exception {
-		this.mockMvc.perform(delete("/users/" + this.userId)).andExpect(status().isNoContent());
+		this.mockMvc.perform(delete("/users/me").with(LoggedInMockMvcConfiguration.as(this.userId)))
+			.andExpect(status().isNoContent());
 	}
 
 	private ResultActions replace(long userId, String body) throws Exception {
-		return this.mockMvc
-			.perform(put("/users/" + userId + "/skills").contentType(MediaType.APPLICATION_JSON).content(body));
+		return this.mockMvc.perform(put("/users/me/skills").with(LoggedInMockMvcConfiguration.as(userId))
+			.contentType(MediaType.APPLICATION_JSON)
+			.content(body));
 	}
 
 	private static String list(int size) {
@@ -298,14 +304,8 @@ class UserSkillControllerTests {
 		return "{\"name\":\"" + name + "\",\"level\":\"" + level + "\"}";
 	}
 
-	private long createUser(String name) throws Exception {
-		String body = this.mockMvc
-			.perform(post("/users").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"" + name + "\"}"))
-			.andExpect(status().isCreated())
-			.andReturn()
-			.getResponse()
-			.getContentAsString();
-		return ((Number) JsonPath.read(body, "$.id")).longValue();
+	private long createUser(String name) {
+		return this.userRepository.save(new User(name)).getId();
 	}
 
 }

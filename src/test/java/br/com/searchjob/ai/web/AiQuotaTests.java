@@ -34,21 +34,20 @@ class AiQuotaTests extends AiControllerTestSupport {
 		this.fakeAi.reply("{\"requirements\": []}");
 		this.fakeAi.reply("{\"technologies\": []}");
 
-		this.mockMvc.perform(post("/jobs/" + first + "/analysis?userId=" + userId)).andExpect(status().isOk());
+		this.mockMvc.perform(post("/jobs/" + first + "/analysis")).andExpect(status().isOk());
 		this.mockMvc.perform(post("/profiles/" + profileId + "/ai/suggest")).andExpect(status().isOk());
 
 		// Rule: above ai.max-requests-per-day the API answers 429
-		this.mockMvc.perform(post("/jobs/" + third + "/analysis?userId=" + userId))
+		this.mockMvc.perform(post("/jobs/" + third + "/analysis"))
 			.andExpect(status().isTooManyRequests())
 			.andExpect(jsonPath("$.status").value(429))
 			.andExpect(jsonPath("$.detail").value(containsString("limite diário de 2 requisições")));
 		// the limit is shared by all the AI APIs, and a saved analysis asked again
 		// (refresh) needs it too
-		this.mockMvc.perform(post("/jobs/" + first + "/analysis?userId=" + userId + "&refresh=true"))
-			.andExpect(status().isTooManyRequests());
+		this.mockMvc.perform(post("/jobs/" + first + "/analysis?refresh=true")).andExpect(status().isTooManyRequests());
 		this.mockMvc.perform(post("/profiles/" + profileId + "/ai/suggest")).andExpect(status().isTooManyRequests());
 		this.mockMvc
-			.perform(post("/users/" + userId + "/jobs/" + second + "/answers").contentType(MediaType.APPLICATION_JSON)
+			.perform(post("/users/me/jobs/" + second + "/answers").contentType(MediaType.APPLICATION_JSON)
 				.content("{\"question\": \"Por quê?\"}"))
 			.andExpect(status().isTooManyRequests());
 

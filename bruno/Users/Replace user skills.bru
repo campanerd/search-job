@@ -8,13 +8,9 @@ meta {
 }
 
 put {
-  url: {{baseUrl}}/users/:userId/skills
+  url: {{baseUrl}}/users/me/skills
   body: json
   auth: inherit
-}
-
-params:path {
-  userId: 1
 }
 
 body:json {
@@ -57,6 +53,5 @@ docs {
   Replaces the whole list of skills of the user: the body is the complete list and an empty list clears it.
   Each item has name (required, up to 100 characters) and level (required: STUDYING, BASIC, INTERMEDIATE or ADVANCED).
   A technology is found by name (case-insensitive) or created if it does not exist yet. At most 200 items.
-  Errors: 400 for blank or too long name, missing or invalid level, a technology repeated in the list or more than 200 items;
-  404 if the user does not exist.
+  Errors: 400 for blank or too long name, missing or invalid level, a technology repeated in the list or more than 200 items.
 }

@@ -8,13 +8,12 @@ meta {
 }
 
 get {
-  url: {{baseUrl}}/users/:userId/jobs/:jobId/answers
+  url: {{baseUrl}}/users/me/jobs/:jobId/answers
   body: none
   auth: inherit
 }
 
 params:path {
-  userId: 1
   jobId: 1
 }
 
@@ -23,7 +22,7 @@ assert {
 }
 
 tests {
-  // 404 when the user or the job does not exist
+  // 404 when the job does not exist
   test("returns the history (200) or 404", function() {
     expect([200, 404]).to.include(res.getStatus());
   });
@@ -46,5 +45,5 @@ tests {
 
 docs {
   History of the drafts of the user for the job, newest first. Does not call the model, so it works with the AI off.
-  Errors: 404 user or job not found.
+  Errors: 404 job not found.
 }

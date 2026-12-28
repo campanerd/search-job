@@ -8,17 +8,13 @@ meta {
 }
 
 get {
-  url: {{baseUrl}}/users/:userId/applications
+  url: {{baseUrl}}/users/me/applications
   body: none
   auth: inherit
 }
 
 params:query {
   status: 
-}
-
-params:path {
-  userId: 1
 }
 
 assert {
@@ -47,5 +43,5 @@ docs {
   Lists the applications of the user, most recently updated first, with the job title and company.
   The optional status filters the list (SAVED, APPLIED, INTERVIEW, REJECTED or DISCARDED); leave it empty to list all.
   Each item: jobId, jobTitle, company, status, appliedAt, notes and updatedAt.
-  Errors: 400 for an invalid status; 404 if the user does not exist.
+  Errors: 400 for an invalid status.
 }

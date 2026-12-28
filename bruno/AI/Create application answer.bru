@@ -8,13 +8,12 @@ meta {
 }
 
 post {
-  url: {{baseUrl}}/users/:userId/jobs/:jobId/answers
+  url: {{baseUrl}}/users/me/jobs/:jobId/answers
   body: json
   auth: inherit
 }
 
 params:path {
-  userId: 1
   jobId: 1
 }
 
@@ -30,7 +29,7 @@ assert {
 }
 
 tests {
-  // With the AI off (the default) the API answers 503; a missing user or job is 404; the history of the job may be full (409)
+  // With the AI off (the default) the API answers 503; a missing job is 404; the history of the job may be full (409)
   test("answers 201, 404, 409, 429, 502 or 503 (never an unexpected status)", function() {
     expect([201, 404, 409, 429, 502, 503]).to.include(res.getStatus());
   });
@@ -61,7 +60,7 @@ docs {
   to be confirmed before sending. onlyDeclared=true asks for a draft that claims nothing undeclared. The draft is saved in
   the history (at most ai.max-answers-per-job, 20 by default, per user and job). Nothing is sent to the company.
   Needs ai.enabled=true and the variable AI_API_KEY (503 otherwise).
-  Errors: 400 blank question or longer than 2000 characters; 404 user or job not found;
+  Errors: 400 blank question or longer than 2000 characters; 404 job not found;
   409 the history of the job is full; 429 daily limit reached or the provider refused; 502 the provider failed or answered
   something unusable; 503 the AI is off.
 }

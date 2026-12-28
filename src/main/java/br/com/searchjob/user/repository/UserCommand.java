@@ -28,17 +28,6 @@ public class UserCommand {
 
 	private final ApplicationEventPublisher events;
 
-	@Transactional
-	public User createUser(String name, String about) {
-		String trimmed = name.trim();
-		if (this.repository.existsByNameIgnoreCase(trimmed)) {
-			throw new ResponseStatusException(HttpStatus.CONFLICT, "User " + trimmed + " already exists");
-		}
-		User user = new User(trimmed);
-		user.changeAbout(trimToNull(about));
-		return this.repository.save(user);
-	}
-
 	/**
 	 * Creates a user that can log in. The caller has already turned the password into a
 	 * hash.

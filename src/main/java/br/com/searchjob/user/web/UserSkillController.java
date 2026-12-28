@@ -1,5 +1,6 @@
 package br.com.searchjob.user.web;
 
+import br.com.searchjob.auth.web.CurrentUser;
 import br.com.searchjob.user.dto.UserSkillRequest;
 import br.com.searchjob.user.dto.UserSkillResponse;
 import br.com.searchjob.user.repository.UserSkillCommand;
@@ -19,9 +20,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 
 @RestController
-@RequestMapping("/users/{userId}/skills")
+@RequestMapping("/users/me/skills")
 @RequiredArgsConstructor
 @Tag(name = "Users")
 public class UserSkillController {
@@ -37,9 +40,8 @@ public class UserSkillController {
 	@Operation(summary = "Get user skills",
 			description = "Technologies the user says to know, with the level (STUDYING, BASIC, INTERMEDIATE or ADVANCED).")
 	@ApiResponse(responseCode = "200", description = "Skills ordered by technology name (empty if the user has none)")
-	@ApiResponse(responseCode = "404", description = "User not found")
-	public List<UserSkillResponse> getUserSkills(@PathVariable Long userId) {
-		return this.query.listUserSkills(userId);
+	public List<UserSkillResponse> getUserSkills(@AuthenticationPrincipal Jwt jwt) {
+		return this.query.listUserSkills(CurrentUser.id(jwt));
 	}
 
 	@PutMapping
@@ -51,10 +53,9 @@ public class UserSkillController {
 	@ApiResponse(responseCode = "400",
 			description = "Blank or too long name, missing or invalid level, technology repeated in the list "
 					+ "or more than 200 items")
-	@ApiResponse(responseCode = "404", description = "User not found")
-	public List<UserSkillResponse> replaceUserSkills(@PathVariable Long userId,
+	public List<UserSkillResponse> replaceUserSkills(@AuthenticationPrincipal Jwt jwt,
 			@RequestBody @Valid @Size(max = MAX_SKILLS) List<@NotNull @Valid UserSkillRequest> items) {
-		return this.command.replaceUserSkills(userId, items);
+		return this.command.replaceUserSkills(CurrentUser.id(jwt), items);
 	}
 
 }

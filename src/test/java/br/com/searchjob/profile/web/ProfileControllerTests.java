@@ -2,6 +2,7 @@ package br.com.searchjob.profile.web;
 
 import br.com.searchjob.profile.repository.ProfileRepository;
 import br.com.searchjob.support.LoggedInMockMvcConfiguration;
+import br.com.searchjob.user.model.User;
 import br.com.searchjob.user.repository.UserRepository;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
@@ -279,11 +280,14 @@ class ProfileControllerTests {
 	void blocksDeletingUserThatHasProfiles() throws Exception {
 		long profileId = createProfile("Ana");
 
-		this.mockMvc.perform(delete("/users/" + this.userId)).andExpect(status().isConflict());
-		this.mockMvc.perform(get("/users/" + this.userId)).andExpect(status().isOk());
+		this.mockMvc.perform(delete("/users/me").with(LoggedInMockMvcConfiguration.as(this.userId)))
+			.andExpect(status().isConflict());
+		this.mockMvc.perform(get("/users/me").with(LoggedInMockMvcConfiguration.as(this.userId)))
+			.andExpect(status().isOk());
 
 		this.mockMvc.perform(delete("/profiles/" + profileId)).andExpect(status().isNoContent());
-		this.mockMvc.perform(delete("/users/" + this.userId)).andExpect(status().isNoContent());
+		this.mockMvc.perform(delete("/users/me").with(LoggedInMockMvcConfiguration.as(this.userId)))
+			.andExpect(status().isNoContent());
 	}
 
 	// intent: texto livre opcional (o que o usuário procura), até 4000 caracteres
@@ -365,14 +369,8 @@ class ProfileControllerTests {
 		return "{\"name\":\"" + name + "\"}";
 	}
 
-	private long createUser(String name) throws Exception {
-		String body = this.mockMvc
-			.perform(post("/users").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"" + name + "\"}"))
-			.andExpect(status().isCreated())
-			.andReturn()
-			.getResponse()
-			.getContentAsString();
-		return ((Number) JsonPath.read(body, "$.id")).longValue();
+	private long createUser(String name) {
+		return this.userRepository.save(new User(name)).getId();
 	}
 
 	private long createProfile(String name) throws Exception {

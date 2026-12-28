@@ -3,6 +3,7 @@ package br.com.searchjob.support;
 import org.springframework.boot.webmvc.test.autoconfigure.MockMvcBuilderCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -29,6 +30,11 @@ public class LoggedInMockMvcConfiguration {
 	/** From now on the requests of this test go as this user. */
 	public static void loginAs(long userId) {
 		subject = Long.toString(userId);
+	}
+
+	/** Sends one request as this user, whatever {@link #loginAs(long)} set. */
+	public static RequestPostProcessor as(long userId) {
+		return jwt().jwt((token) -> token.subject(Long.toString(userId)));
 	}
 
 	static void resetUser() {

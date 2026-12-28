@@ -8,13 +8,9 @@ meta {
 }
 
 put {
-  url: {{baseUrl}}/users/:userId/skills
+  url: {{baseUrl}}/users/me/skills
   body: json
   auth: inherit
-}
-
-params:path {
-  userId: 1
 }
 
 body:json {

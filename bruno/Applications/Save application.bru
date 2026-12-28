@@ -8,13 +8,12 @@ meta {
 }
 
 put {
-  url: {{baseUrl}}/users/:userId/applications/:jobId
+  url: {{baseUrl}}/users/me/applications/:jobId
   body: json
   auth: inherit
 }
 
 params:path {
-  userId: 1
   jobId: 1
 }
 
@@ -50,5 +49,5 @@ docs {
   Creates the application of the user to the job or updates the existing one (the body replaces the status and the notes;
   missing notes clear them). status is required (SAVED, APPLIED, INTERVIEW, REJECTED or DISCARDED); notes is optional, up to 5000 characters.
   appliedAt is filled the first time the status becomes APPLIED and never changes after that.
-  Errors: 400 for a missing or invalid status or notes longer than 5000 characters; 404 if the user or the job does not exist.
+  Errors: 400 for a missing or invalid status or notes longer than 5000 characters; 404 if the job does not exist.
 }

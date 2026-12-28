@@ -1,7 +1,8 @@
 package br.com.searchjob.user.web;
 
+import br.com.searchjob.support.LoggedInMockMvcConfiguration;
+import br.com.searchjob.user.model.User;
 import br.com.searchjob.user.repository.UserRepository;
-import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -10,6 +11,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -27,206 +29,164 @@ class UserControllerTests {
 	@Autowired
 	private UserRepository repository;
 
+	private long id;
+
 	@BeforeEach
-	void cleanTable() {
+	void cleanTableAndCreateUser() {
 		this.repository.deleteAll();
+		this.id = createUser("Ana");
+		LoggedInMockMvcConfiguration.loginAs(this.id);
 	}
 
 	@Test
-	void createsUserAndTrimsName() throws Exception {
-		this.mockMvc.perform(post("/users").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"  Davi  \"}"))
-			.andExpect(status().isCreated())
-			.andExpect(jsonPath("$.id").isNumber())
-			.andExpect(jsonPath("$.name").value("Davi"))
+	void getsTheLoggedInUser() throws Exception {
+		this.mockMvc.perform(get("/users/me"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.id").value(this.id))
+			.andExpect(jsonPath("$.name").value("Ana"))
+			.andExpect(jsonPath("$.about").isEmpty())
 			.andExpect(jsonPath("$.createdAt").isString())
 			.andExpect(jsonPath("$.updatedAt").isString());
 	}
 
 	@Test
-	void rejectsInvalidNameOnCreate() throws Exception {
-		String tooLong = "a".repeat(101);
-		for (String body : new String[] { "{\"name\":\"   \"}", "{}", "{\"name\":\"" + tooLong + "\"}" }) {
-			this.mockMvc.perform(post("/users").contentType(MediaType.APPLICATION_JSON).content(body))
-				.andExpect(status().isBadRequest());
-		}
+	void thereIsNoUserListAndNoWayToCreateOrReadAnotherUser() throws Exception {
+		long other = createUser("Bia");
+
+		this.mockMvc.perform(get("/users")).andExpect(status().isNotFound());
+		this.mockMvc.perform(post("/users").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Intruder\"}"))
+			.andExpect(status().isNotFound());
+		this.mockMvc.perform(get("/users/" + other)).andExpect(status().isNotFound());
+		this.mockMvc.perform(put("/users/" + other).contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"X\"}"))
+			.andExpect(status().isNotFound());
+		this.mockMvc.perform(delete("/users/" + other)).andExpect(status().isNotFound());
+		assertThat(this.repository.findById(other)).get().extracting(User::getName).isEqualTo("Bia");
 	}
 
 	@Test
-	void rejectsDuplicateNameIgnoringCaseAndSpaces() throws Exception {
-		createUser("Davi");
+	void updatesTheNameOfTheLoggedInUserAndTrimsIt() throws Exception {
+		this.mockMvc
+			.perform(put("/users/me").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"  Ana Lima  \"}"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.id").value(this.id))
+			.andExpect(jsonPath("$.name").value("Ana Lima"));
 
-		for (String name : new String[] { "Davi", "davi", "  DAVI  " }) {
+		this.mockMvc.perform(get("/users/me")).andExpect(jsonPath("$.name").value("Ana Lima"));
+	}
+
+	@Test
+	void updatesOnlyTheLoggedInUserEvenIfAnotherIdIsInTheBody() throws Exception {
+		long other = createUser("Bia");
+
+		this.mockMvc
+			.perform(put("/users/me").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"id\":" + other + ",\"name\":\"Ana Lima\"}"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.id").value(this.id));
+
+		assertThat(this.repository.findById(other)).get().extracting(User::getName).isEqualTo("Bia");
+	}
+
+	@Test
+	void allowsChangingOnlyTheCaseOfOwnName() throws Exception {
+		this.mockMvc.perform(put("/users/me").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"ANA\"}"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.name").value("ANA"));
+	}
+
+	@Test
+	void rejectsNameOfAnotherUserIgnoringCaseAndSpaces() throws Exception {
+		createUser("Bia");
+
+		for (String name : new String[] { "Bia", "bia", "  BIA  " }) {
 			this.mockMvc
-				.perform(post("/users").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"" + name + "\"}"))
+				.perform(
+						put("/users/me").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"" + name + "\"}"))
 				.andExpect(status().isConflict());
 		}
 	}
 
 	@Test
-	void getsUserById() throws Exception {
-		long id = createUser("Ana");
-
-		this.mockMvc.perform(get("/users/" + id))
-			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.id").value(id))
-			.andExpect(jsonPath("$.name").value("Ana"));
+	void rejectsInvalidNameOnUpdate() throws Exception {
+		String tooLong = "a".repeat(101);
+		for (String body : new String[] { "{\"name\":\"   \"}", "{}", "{\"name\":\"" + tooLong + "\"}" }) {
+			this.mockMvc.perform(put("/users/me").contentType(MediaType.APPLICATION_JSON).content(body))
+				.andExpect(status().isBadRequest());
+		}
 	}
 
 	@Test
-	void listsUsersOrderedById() throws Exception {
-		createUser("Ana");
-		createUser("Bia");
+	void deletesTheLoggedInUser() throws Exception {
+		this.mockMvc.perform(delete("/users/me")).andExpect(status().isNoContent());
 
-		this.mockMvc.perform(get("/users"))
-			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.length()").value(2))
-			.andExpect(jsonPath("$[0].name").value("Ana"))
-			.andExpect(jsonPath("$[1].name").value("Bia"));
+		assertThat(this.repository.findById(this.id)).isEmpty();
+		this.mockMvc.perform(get("/users/me")).andExpect(status().isNotFound());
 	}
 
 	@Test
-	void listsNothingWhenThereAreNoUsers() throws Exception {
-		this.mockMvc.perform(get("/users")).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
-	}
+	void aTokenOfAUserThatNoLongerExistsIsNotFound() throws Exception {
+		LoggedInMockMvcConfiguration.loginAs(999999);
 
-	@Test
-	void updatesName() throws Exception {
-		long id = createUser("Ana");
-
-		this.mockMvc
-			.perform(put("/users/" + id).contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"  Ana Lima  \"}"))
-			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.id").value(id))
-			.andExpect(jsonPath("$.name").value("Ana Lima"));
-
-		this.mockMvc.perform(get("/users/" + id)).andExpect(jsonPath("$.name").value("Ana Lima"));
-	}
-
-	@Test
-	void allowsChangingOnlyTheCaseOfOwnName() throws Exception {
-		long id = createUser("ana");
-
-		this.mockMvc.perform(put("/users/" + id).contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Ana\"}"))
-			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.name").value("Ana"));
-	}
-
-	@Test
-	void rejectsNameOfAnotherUserOnUpdate() throws Exception {
-		createUser("Ana");
-		long id = createUser("Bia");
-
-		this.mockMvc.perform(put("/users/" + id).contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"ANA\"}"))
-			.andExpect(status().isConflict());
-	}
-
-	@Test
-	void rejectsBlankNameOnUpdate() throws Exception {
-		long id = createUser("Ana");
-
-		this.mockMvc.perform(put("/users/" + id).contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"   \"}"))
-			.andExpect(status().isBadRequest());
-	}
-
-	@Test
-	void deletesUser() throws Exception {
-		long id = createUser("Ana");
-
-		this.mockMvc.perform(delete("/users/" + id)).andExpect(status().isNoContent());
-		this.mockMvc.perform(get("/users/" + id)).andExpect(status().isNotFound());
-	}
-
-	@Test
-	void returnsNotFoundForUnknownId() throws Exception {
-		this.mockMvc.perform(get("/users/999")).andExpect(status().isNotFound());
-		this.mockMvc.perform(put("/users/999").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Ana\"}"))
+		this.mockMvc.perform(get("/users/me")).andExpect(status().isNotFound());
+		this.mockMvc.perform(put("/users/me").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Ana\"}"))
 			.andExpect(status().isNotFound());
-		this.mockMvc.perform(delete("/users/999")).andExpect(status().isNotFound());
+		this.mockMvc.perform(delete("/users/me")).andExpect(status().isNotFound());
 	}
 
 	// about: texto livre opcional, até 4000 caracteres
 	@Test
-	void createsUserWithAboutAndTrimsIt() throws Exception {
+	void updatesAboutAndTrimsIt() throws Exception {
 		this.mockMvc
-			.perform(post("/users").contentType(MediaType.APPLICATION_JSON)
+			.perform(put("/users/me").contentType(MediaType.APPLICATION_JSON)
 				.content("{\"name\":\"Ana\",\"about\":\"  Estagio em Java e Docker  \"}"))
-			.andExpect(status().isCreated())
+			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.about").value("Estagio em Java e Docker"));
 	}
 
 	@Test
-	void requestsWithoutAboutKeepWorkingAndTheAboutIsNull() throws Exception {
-		long id = createUser("Ana");
-
-		this.mockMvc.perform(get("/users/" + id)).andExpect(status().isOk()).andExpect(jsonPath("$.about").isEmpty());
-	}
-
-	@Test
-	void turnsBlankAboutIntoNullOnCreate() throws Exception {
+	void keepsTheAboutWhenTheUpdateDoesNotSendIt() throws Exception {
 		this.mockMvc
-			.perform(post("/users").contentType(MediaType.APPLICATION_JSON)
-				.content("{\"name\":\"Ana\",\"about\":\"   \"}"))
-			.andExpect(status().isCreated())
-			.andExpect(jsonPath("$.about").isEmpty());
-	}
-
-	@Test
-	void updatesAboutAndKeepsItWhenTheUpdateDoesNotSendIt() throws Exception {
-		long id = createUser("Ana");
-
-		this.mockMvc
-			.perform(put("/users/" + id).contentType(MediaType.APPLICATION_JSON)
+			.perform(put("/users/me").contentType(MediaType.APPLICATION_JSON)
 				.content("{\"name\":\"Ana\",\"about\":\"Projeto de faculdade\"}"))
-			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.about").value("Projeto de faculdade"));
+			.andExpect(status().isOk());
 
 		this.mockMvc
-			.perform(put("/users/" + id).contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Ana Lima\"}"))
+			.perform(put("/users/me").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Ana Lima\"}"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.name").value("Ana Lima"))
 			.andExpect(jsonPath("$.about").value("Projeto de faculdade"));
-		this.mockMvc.perform(get("/users/" + id)).andExpect(jsonPath("$.about").value("Projeto de faculdade"));
+		this.mockMvc.perform(get("/users/me")).andExpect(jsonPath("$.about").value("Projeto de faculdade"));
 	}
 
 	@Test
-	void aBlankAboutOnUpdateClearsIt() throws Exception {
-		long id = createUser("Ana");
+	void aBlankAboutClearsIt() throws Exception {
 		this.mockMvc
-			.perform(put("/users/" + id).contentType(MediaType.APPLICATION_JSON)
+			.perform(put("/users/me").contentType(MediaType.APPLICATION_JSON)
 				.content("{\"name\":\"Ana\",\"about\":\"Algo\"}"))
 			.andExpect(status().isOk());
 
 		this.mockMvc
-			.perform(put("/users/" + id).contentType(MediaType.APPLICATION_JSON)
+			.perform(put("/users/me").contentType(MediaType.APPLICATION_JSON)
 				.content("{\"name\":\"Ana\",\"about\":\"  \"}"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.about").isEmpty());
-		this.mockMvc.perform(get("/users/" + id)).andExpect(jsonPath("$.about").isEmpty());
+		this.mockMvc.perform(get("/users/me")).andExpect(jsonPath("$.about").isEmpty());
 	}
 
 	@Test
 	void acceptsAboutWithExactlyTheLimitAndRejectsLonger() throws Exception {
-		long id = createUser("Ana");
-
 		this.mockMvc
-			.perform(put("/users/" + id).contentType(MediaType.APPLICATION_JSON)
+			.perform(put("/users/me").contentType(MediaType.APPLICATION_JSON)
 				.content("{\"name\":\"Ana\",\"about\":\"" + "a".repeat(4000) + "\"}"))
 			.andExpect(status().isOk());
-		String tooLong = "{\"name\":\"Bia\",\"about\":\"" + "a".repeat(4001) + "\"}";
-		this.mockMvc.perform(post("/users").contentType(MediaType.APPLICATION_JSON).content(tooLong))
-			.andExpect(status().isBadRequest());
-		this.mockMvc.perform(put("/users/" + id).contentType(MediaType.APPLICATION_JSON).content(tooLong))
+		this.mockMvc
+			.perform(put("/users/me").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"Ana\",\"about\":\"" + "a".repeat(4001) + "\"}"))
 			.andExpect(status().isBadRequest());
 	}
 
-	private long createUser(String name) throws Exception {
-		String body = this.mockMvc
-			.perform(post("/users").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"" + name + "\"}"))
-			.andExpect(status().isCreated())
-			.andReturn()
-			.getResponse()
-			.getContentAsString();
-		return ((Number) JsonPath.read(body, "$.id")).longValue();
+	private long createUser(String name) {
+		return this.repository.save(new User(name)).getId();
 	}
 
 }

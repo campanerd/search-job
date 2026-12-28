@@ -6,6 +6,7 @@ import br.com.searchjob.ai.client.AiException;
 import br.com.searchjob.ai.client.AiRequest;
 import br.com.searchjob.ai.model.JobAnalysis;
 import br.com.searchjob.user.enums.SkillLevel;
+import br.com.searchjob.support.LoggedInMockMvcConfiguration;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -212,14 +213,12 @@ class JobAnalysisControllerTests extends AiControllerTestSupport {
 	}
 
 	@Test
-	void unknownJobOrUserAndMissingUserIdAreRejected() throws Exception {
+	void unknownJobOrUserAreRejected() throws Exception {
 		long userId = createUser("Davi", null);
 		long jobId = createJob("ext-1", "Java Developer", "Java");
 
 		analyze(999999, userId, "").andExpect(status().isNotFound());
 		analyze(jobId, 999999, "").andExpect(status().isNotFound());
-		this.mockMvc.perform(post("/jobs/" + jobId + "/analysis")).andExpect(status().isBadRequest());
-		this.mockMvc.perform(get("/jobs/" + jobId + "/analysis")).andExpect(status().isBadRequest());
 		assertThat(this.fakeAi.requests()).isEmpty();
 	}
 
@@ -321,11 +320,19 @@ class JobAnalysisControllerTests extends AiControllerTestSupport {
 	}
 
 	private ResultActions analyze(long jobId, long userId, String extraQuery) throws Exception {
-		return this.mockMvc.perform(post("/jobs/" + jobId + "/analysis?userId=" + userId + extraQuery));
+		return this.mockMvc.perform(
+				post("/jobs/" + jobId + "/analysis" + query(extraQuery)).with(LoggedInMockMvcConfiguration.as(userId)));
+	}
+
+	/**
+	 * The extra query comes as "&a=b"; with no other parameter it must start with "?".
+	 */
+	private static String query(String extraQuery) {
+		return extraQuery.isEmpty() ? "" : "?" + extraQuery.substring(1);
 	}
 
 	private ResultActions getAnalysis(long jobId, long userId) throws Exception {
-		return this.mockMvc.perform(get("/jobs/" + jobId + "/analysis?userId=" + userId));
+		return this.mockMvc.perform(get("/jobs/" + jobId + "/analysis").with(LoggedInMockMvcConfiguration.as(userId)));
 	}
 
 	private static int count(String text, String part) {

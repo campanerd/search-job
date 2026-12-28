@@ -130,10 +130,11 @@ class AuthControllerTests {
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.name").value("Davi"))
 			.andExpect(jsonPath("$.email").value("davi@example.com"));
-		this.mockMvc.perform(get("/users").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
+		this.mockMvc.perform(get("/users/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
 			.andExpect(status().isOk())
-			// the user list never shows e-mails
-			.andExpect(jsonPath("$[0].email").doesNotExist());
+			.andExpect(jsonPath("$.name").value("Davi"))
+			// only /auth/me shows the e-mail
+			.andExpect(jsonPath("$.email").doesNotExist());
 	}
 
 	@Test

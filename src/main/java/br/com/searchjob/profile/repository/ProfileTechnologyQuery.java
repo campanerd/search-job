@@ -28,6 +28,13 @@ public class ProfileTechnologyQuery {
 	 * Tecnologias do perfil ordenadas pelo nome da tecnologia (sem diferenciar
 	 * maiúsculas).
 	 */
+	/** Same list, for a profile of this user; another user's profile is "not found". */
+	@Transactional(readOnly = true)
+	public List<ProfileTechnologyResponse> listProfileTechnologies(Long userId, Long profileId) {
+		this.profileQuery.getProfile(userId, profileId);
+		return listProfileTechnologies(profileId);
+	}
+
 	@Transactional(readOnly = true)
 	public List<ProfileTechnologyResponse> listProfileTechnologies(Long profileId) {
 		this.profileQuery.getProfile(profileId);

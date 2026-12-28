@@ -18,6 +18,7 @@ import br.com.searchjob.technology.model.Technology;
 import br.com.searchjob.technology.repository.TechnologyRepository;
 import br.com.searchjob.user.model.User;
 import br.com.searchjob.user.repository.UserRepository;
+import br.com.searchjob.support.LoggedInMockMvcConfiguration;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -72,6 +73,7 @@ class ProfileJobControllerTests {
 	void cleanTablesAndCreateUser() {
 		cleanTables();
 		this.userId = this.userRepository.save(new User("Davi")).getId();
+		LoggedInMockMvcConfiguration.loginAs(this.userId);
 	}
 
 	// O banco é compartilhado entre as classes de teste do mesmo contexto: filhos antes
@@ -87,6 +89,16 @@ class ProfileJobControllerTests {
 	}
 
 	// ---- erros e paginação
+
+	@Test
+	void returns404ForAProfileOfAnotherUser() throws Exception {
+		long otherUser = this.userRepository.save(new User("Bia")).getId();
+		long otherProfile = this.profileRepository
+			.save(new Profile(otherUser, "Bia Java", null, null, null, null, null, null, null))
+			.getId();
+
+		search(otherProfile, "").andExpect(status().isNotFound());
+	}
 
 	@Test
 	void returns404WhenTheProfileDoesNotExist() throws Exception {

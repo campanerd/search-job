@@ -54,8 +54,8 @@ public class ProfileSuggestionService {
 
 	private final JsonMapper jsonMapper;
 
-	public ProfileSuggestionResponse suggest(Long profileId) {
-		Profile profile = this.profileQuery.getProfile(profileId);
+	public ProfileSuggestionResponse suggest(Long userId, Long profileId) {
+		Profile profile = this.profileQuery.getProfile(userId, profileId);
 		String intent = PromptText.clean(profile.getIntent(), this.gateway.maxInputChars());
 		if (intent.isBlank()) {
 			throw AiException.unprocessable("Este perfil não tem o texto \"o que eu procuro\". "

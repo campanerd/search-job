@@ -1,5 +1,6 @@
 package br.com.searchjob.profile.web;
 
+import br.com.searchjob.auth.web.CurrentUser;
 import br.com.searchjob.common.PageResponse;
 import br.com.searchjob.profile.dto.ProfileJobMatchResponse;
 import br.com.searchjob.profile.repository.ProfileJobSearch;
@@ -9,6 +10,8 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -34,11 +37,11 @@ public class ProfileJobController {
 					+ "title and company are grouped in one item (duplicates, duplicateJobIds).")
 	@ApiResponse(responseCode = "200", description = "Page of matches (items is empty if none match)")
 	@ApiResponse(responseCode = "400", description = "Negative page, or size outside 1 to 100")
-	@ApiResponse(responseCode = "404", description = "Profile not found")
-	public PageResponse<ProfileJobMatchResponse> searchJobs(@PathVariable Long profileId,
-			@RequestParam(defaultValue = "0") @Min(0) int page,
+	@ApiResponse(responseCode = "404", description = "Profile not found, or it belongs to another user")
+	public PageResponse<ProfileJobMatchResponse> searchJobs(@AuthenticationPrincipal Jwt jwt,
+			@PathVariable Long profileId, @RequestParam(defaultValue = "0") @Min(0) int page,
 			@RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
-		return this.search.search(profileId, page, size);
+		return this.search.search(CurrentUser.id(jwt), profileId, page, size);
 	}
 
 }

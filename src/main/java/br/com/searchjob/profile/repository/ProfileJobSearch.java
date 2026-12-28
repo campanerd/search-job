@@ -90,8 +90,8 @@ public class ProfileJobSearch {
 	 * {@code page >= 0} e {@code size >= 1}. Perfil inexistente dá 404.
 	 */
 	@Transactional(readOnly = true)
-	public PageResponse<ProfileJobMatchResponse> search(Long profileId, int page, int size) {
-		Profile profile = this.profileQuery.getProfile(profileId);
+	public PageResponse<ProfileJobMatchResponse> search(Long userId, Long profileId, int page, int size) {
+		Profile profile = this.profileQuery.getProfile(userId, profileId);
 		List<ProfileTechnology> profileTechnologies = this.profileTechnologyRepository.findByProfileId(profileId);
 		Map<Long, String> technologyNames = technologyNames(profileTechnologies);
 

@@ -36,9 +36,9 @@ public class ProfileTechnologyCommand {
 	 * transação.
 	 */
 	@Transactional
-	public List<ProfileTechnologyResponse> replaceProfileTechnologies(Long profileId,
+	public List<ProfileTechnologyResponse> replaceProfileTechnologies(Long userId, Long profileId,
 			List<ProfileTechnologyRequest> items) {
-		this.profileQuery.getProfile(profileId);
+		this.profileQuery.getProfile(userId, profileId);
 		rejectRepeatedNames(items);
 
 		Map<Long, ProfileTechnology> desired = new LinkedHashMap<>();

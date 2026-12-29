@@ -19,6 +19,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
 	Optional<User> findByEmailIgnoreCase(String email);
 
+	Optional<User> findByGoogleSubject(String googleSubject);
+
 	/** Locks the rows, always in the same order, so two changes at the same time wait. */
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	List<User> findByIdInOrderById(Collection<Long> ids);

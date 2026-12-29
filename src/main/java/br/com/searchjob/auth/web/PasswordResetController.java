@@ -3,6 +3,7 @@ package br.com.searchjob.auth.web;
 import br.com.searchjob.auth.dto.AuthOptionsResponse;
 import br.com.searchjob.auth.dto.ForgotPasswordRequest;
 import br.com.searchjob.auth.dto.ResetPasswordRequest;
+import br.com.searchjob.auth.service.GoogleTokenVerifier;
 import br.com.searchjob.auth.service.PasswordResetMailer;
 import br.com.searchjob.auth.service.PasswordResetService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -30,13 +31,15 @@ public class PasswordResetController {
 
 	private final PasswordResetMailer mailer;
 
+	private final GoogleTokenVerifier google;
+
 	@GetMapping("/options")
 	@SecurityRequirements
 	@Operation(summary = "Get login options",
 			description = "What this server has turned on, so the login screen only shows what works.")
 	@ApiResponse(responseCode = "200", description = "The options")
 	public AuthOptionsResponse options() {
-		return new AuthOptionsResponse(this.mailer.enabled());
+		return new AuthOptionsResponse(this.mailer.enabled(), this.google.clientId());
 	}
 
 	@PostMapping("/forgot-password")

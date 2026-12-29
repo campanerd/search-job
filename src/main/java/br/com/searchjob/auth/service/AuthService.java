@@ -86,6 +86,11 @@ public class AuthService {
 			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, INVALID_CREDENTIALS);
 		}
 		this.limits.loginByAccount().reset(normalizedEmail);
+		return startSession(user);
+	}
+
+	/** A new session of a user who has just proved who they are. */
+	Session startSession(User user) {
 		LocalDateTime now = LocalDateTime.now(this.clock);
 		this.refreshTokens.deleteExpired(user.getId(), now);
 		return newSession(user.getId(), user.getRole(), UUID.randomUUID().toString(), now);
@@ -135,7 +140,7 @@ public class AuthService {
 		return new Session(this.accessTokens.issue(userId, role), this.accessTokens.expiresInSeconds(), rawToken);
 	}
 
-	private static String normalizeEmail(String email) {
+	static String normalizeEmail(String email) {
 		return email.trim().toLowerCase(Locale.ROOT);
 	}
 

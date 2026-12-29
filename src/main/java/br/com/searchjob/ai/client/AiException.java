@@ -61,6 +61,11 @@ public class AiException extends RuntimeException {
 				"A IA devolveu uma resposta que o sistema não conseguiu usar (" + reason + "). Tente novamente.");
 	}
 
+	/** 503: too many requests of this kind at the same time. */
+	public static AiException busy(String message) {
+		return new AiException(HttpStatus.SERVICE_UNAVAILABLE, message);
+	}
+
 	/** 422: the data needed for the feature is missing. */
 	public static AiException unprocessable(String message) {
 		return new AiException(HttpStatus.UNPROCESSABLE_ENTITY, message);

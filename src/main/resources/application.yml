@@ -27,11 +27,20 @@ spring:
       mail.smtp.timeout: 10000
       mail.smtp.writetimeout: 10000
       mail.smtp.starttls.enable: true
+  servlet:
+    multipart:
+      # Curriculo em PDF: ate 5 MB, sempre em memoria (nunca num arquivo temporario do servidor)
+      max-file-size: 5MB
+      max-request-size: 6MB
+      file-size-threshold: 6MB
 
 server:
   # Sem login, a API só pode ser alcançada pela própria máquina; para mudar, use SERVER_ADDRESS
   address: 127.0.0.1
   port: 8765
+  tomcat:
+    # Arquivo grande demais: le o resto e responde 413, em vez de derrubar a conexao
+    max-swallow-size: 20MB
 
 # Login. Os segredos vêm SÓ de variável de ambiente; nunca escreva os valores aqui nem no git.
 # JWT_SECRET: pelo menos 32 bytes (gere com: openssl rand -base64 48). Sem ele, o app local usa uma chave

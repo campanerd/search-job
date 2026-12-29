@@ -4,6 +4,7 @@ import br.com.searchjob.auth.model.RefreshToken;
 import br.com.searchjob.auth.repository.RefreshTokenRepository;
 import br.com.searchjob.auth.service.AuthRateLimits;
 import br.com.searchjob.support.TestTables;
+import br.com.searchjob.user.enums.Role;
 import br.com.searchjob.user.model.User;
 import br.com.searchjob.user.repository.UserRepository;
 import com.jayway.jsonpath.JsonPath;
@@ -24,6 +25,7 @@ import org.springframework.web.context.WebApplicationContext;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.LocalDateTime;
+import java.util.Base64;
 import java.util.HexFormat;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -253,6 +255,47 @@ class AuthControllerTests {
 		register("Person 6", "new6@example.com", PASSWORD).andExpect(status().isTooManyRequests());
 	}
 
+	@Test
+	void everyNewAccountIsAUserAndTheSignUpIgnoresARoleInTheBody() throws Exception {
+		String body = "{\"name\":\"Davi\",\"email\":\"davi@example.com\",\"password\":" + json(PASSWORD)
+				+ ",\"role\":\"ADMIN\"}";
+		this.mockMvc.perform(post("/auth/register").contentType(MediaType.APPLICATION_JSON).content(body))
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.role").value("USER"));
+
+		assertThat(this.users.findByEmailIgnoreCase("davi@example.com").orElseThrow().getRole()).isEqualTo(Role.USER);
+		String token = accessToken(login("davi@example.com", PASSWORD).andReturn());
+		assertThat(claim(token, "role")).isEqualTo("USER");
+		this.mockMvc.perform(get("/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.role").value("USER"));
+		this.mockMvc.perform(get("/users/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.role").value("USER"));
+	}
+
+	@Test
+	void theAccessTokenCarriesTheRoleAndARefreshPicksUpAChangedRole() throws Exception {
+		register("Davi", "davi@example.com", PASSWORD);
+		MvcResult first = login("davi@example.com", PASSWORD).andReturn();
+		assertThat(claim(accessToken(first), "role")).isEqualTo("USER");
+		this.mockMvc.perform(post("/sync").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken(first)))
+			.andExpect(status().isForbidden());
+
+		// promoted by hand in the database: the token in use does not change, the next
+		// one does
+		this.jdbc.update("UPDATE app_user SET role = 'DEV' WHERE email = 'davi@example.com'");
+		this.mockMvc.perform(post("/sync").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken(first)))
+			.andExpect(status().isForbidden());
+
+		String refreshed = accessToken(refresh(refreshCookie(first)).andExpect(status().isOk()).andReturn());
+		assertThat(claim(refreshed, "role")).isEqualTo("DEV");
+		// a DEV gets to the sync (every source is off in the tests: 409)
+		this.mockMvc.perform(post("/sync").header(HttpHeaders.AUTHORIZATION, "Bearer " + refreshed))
+			.andExpect(status().isConflict());
+		assertThat(claim(accessToken(login("davi@example.com", PASSWORD).andReturn()), "role")).isEqualTo("DEV");
+	}
+
 	private ResultActions register(String name, String email, String password) throws Exception {
 		String body = "{\"name\":" + json(name) + ",\"email\":" + json(email) + ",\"password\":" + json(password) + "}";
 		return this.mockMvc.perform(post("/auth/register").contentType(MediaType.APPLICATION_JSON).content(body));
@@ -271,6 +314,11 @@ class AuthControllerTests {
 		Cookie cookie = result.getResponse().getCookie(AuthController.REFRESH_COOKIE);
 		assertThat(cookie).isNotNull();
 		return new Cookie(cookie.getName(), cookie.getValue());
+	}
+
+	private static String claim(String token, String name) {
+		String payload = new String(Base64.getUrlDecoder().decode(token.split("\\.")[1]), StandardCharsets.UTF_8);
+		return JsonPath.read(payload, "$." + name);
 	}
 
 	private static String accessToken(MvcResult result) throws Exception {

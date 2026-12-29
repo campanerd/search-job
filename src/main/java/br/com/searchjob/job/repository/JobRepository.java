@@ -41,6 +41,22 @@ public interface JobRepository extends JpaRepository<Job, Long>, JpaSpecificatio
 			Pageable pageable);
 
 	/**
+	 * Active jobs of the source with no level or no work mode, newest first (higher id
+	 * first), only those with an id lower than {@code beforeId} (same paging as
+	 * {@link #findIdsWithoutTechnologies}).
+	 */
+	@Query("""
+			select j from Job j
+			where j.source = :source
+			  and j.active = true
+			  and (j.level is null or j.workMode is null)
+			  and j.id < :beforeId
+			order by j.id desc
+			""")
+	List<Job> findWithoutLevelOrWorkMode(@Param("source") Source source, @Param("beforeId") Long beforeId,
+			Pageable pageable);
+
+	/**
 	 * Among the given ids, the active jobs that have a description, no technology at all,
 	 * the enrichment mark {@code done} (for example TEXT, the cheap reading that must
 	 * come first) and no mark of the method {@code missing}, each with how new it is

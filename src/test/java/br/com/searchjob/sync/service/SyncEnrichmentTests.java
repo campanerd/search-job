@@ -15,6 +15,7 @@ import br.com.searchjob.sync.JobSearchResult;
 import br.com.searchjob.sync.JobSourceException;
 import br.com.searchjob.sync.SyncProperties;
 import br.com.searchjob.sync.SyncTestConfiguration;
+import br.com.searchjob.sync.apibr.ApiBrTitlePass;
 import br.com.searchjob.sync.enums.SyncStatus;
 import br.com.searchjob.sync.model.SyncRun;
 import br.com.searchjob.sync.repository.SearchRepository;
@@ -76,6 +77,9 @@ class SyncEnrichmentTests {
 
 	@Autowired
 	private DescriptionTechnologyLinker linker;
+
+	@Autowired
+	private ApiBrTitlePass titlePass;
 
 	@Autowired
 	private JobTechnologyEnricher enricher;
@@ -322,7 +326,7 @@ class SyncEnrichmentTests {
 
 	private Runner worker(DescriptionTechnologyLinker linkerToUse) {
 		return new Runner(new SyncWorker(this.runRepository, this.searchRepository, this.jobRepository, this.writer,
-				linkerToUse, this.enricher,
+				linkerToUse, this.titlePass, this.enricher,
 				new SyncProperties(20, Duration.ofMinutes(30), 30, 50, new SyncProperties.Verify(14),
 						new SyncProperties.Schedule(false, "0 0 7 * * *", ""),
 						new SyncProperties.AiEnrichment(false, 30, 7)),

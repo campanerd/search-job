@@ -37,6 +37,12 @@ public class AiException extends RuntimeException {
 				+ " requisições à IA foi atingido. Tente novamente amanhã ou aumente ai.max-requests-per-day.");
 	}
 
+	/** 429: the user reached the daily limit of the USER role. */
+	public static AiException userQuotaExceeded(int limit) {
+		return new AiException(HttpStatus.TOO_MANY_REQUESTS,
+				"Você já usou a IA " + limit + " vezes hoje, que é o limite diário. Tente de novo amanhã.");
+	}
+
 	/** 429: the provider refused for too many requests. */
 	public static AiException providerRateLimited() {
 		return new AiException(HttpStatus.TOO_MANY_REQUESTS,

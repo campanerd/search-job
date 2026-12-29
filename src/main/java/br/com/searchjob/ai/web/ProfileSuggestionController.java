@@ -33,7 +33,8 @@ public class ProfileSuggestionController {
 	@ApiResponse(responseCode = "404", description = "Profile not found, or it belongs to another user")
 	@ApiResponse(responseCode = "422", description = "The profile has no \"what I am looking for\" text")
 	@ApiResponse(responseCode = "429",
-			description = "Daily limit of AI requests reached, or the provider refused for too many requests")
+			description = "Daily limit of AI requests reached (of the app, or of a user with the USER role), or "
+					+ "the provider refused for too many requests")
 	@ApiResponse(responseCode = "502", description = "The provider failed or answered something unusable")
 	@ApiResponse(responseCode = "503", description = "The AI is off (no AI_API_KEY or ai.enabled=false)")
 	public ProfileSuggestionResponse suggestProfile(@AuthenticationPrincipal Jwt jwt, @PathVariable Long profileId) {

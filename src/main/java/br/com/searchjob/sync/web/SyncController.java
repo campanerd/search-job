@@ -40,7 +40,7 @@ public class SyncController {
 	@ResponseStatus(HttpStatus.ACCEPTED)
 	@Operation(summary = "Start sync",
 			description = "Starts a sync in the background and answers right away (202) with one run per source "
-					+ "(status RUNNING); follow it with Get sync run by id. Needs the service token in the X-Sync-Token header, not a user login. For each profile it asks the source "
+					+ "(status RUNNING); follow it with Get sync run by id. Needs the service token in the X-Sync-Token header or the login of a DEV or ADMIN user (a USER gets 403). For each profile it asks the source "
 					+ "for the newest jobs, one search per REQUIRED technology (the term) or one with no term, "
 					+ "and stores only the jobs that do not exist yet. The body is optional: source limits the "
 					+ "sync to one source, profileIds to some profiles (default: all enabled sources and all "
@@ -54,8 +54,10 @@ public class SyncController {
 	@ApiResponse(responseCode = "404", description = "Some of the profiles does not exist")
 	@ApiResponse(responseCode = "409",
 			description = "A sync is already running, the source asked for is disabled, or no source is enabled")
-	@ApiResponse(responseCode = "401", description = "Missing or wrong X-Sync-Token (or SYNC_TOKEN is not configured)")
+	@ApiResponse(responseCode = "401", description = "Neither a valid X-Sync-Token nor a login")
+	@ApiResponse(responseCode = "403", description = "Logged in as a USER, without the DEV or ADMIN role")
 	@SecurityRequirement(name = OpenApiConfig.SYNC_TOKEN)
+	@SecurityRequirement(name = OpenApiConfig.BEARER)
 	public SyncStartResponse startSync(@RequestBody(required = false) @Valid SyncRequest request) {
 		return this.service.start(request);
 	}
@@ -65,7 +67,7 @@ public class SyncController {
 	@Operation(summary = "Start open-job check",
 			description = "Starts, in the background, a check of whether jobs are still open and answers right "
 					+ "away (202) with one run per source (status RUNNING); follow it with Get sync run by id. "
-					+ "Needs the service token in the X-Sync-Token header. It asks the source about the active jobs somebody saved, applied to or is interviewing for "
+					+ "Needs the service token in the X-Sync-Token header or the login of a DEV or ADMIN user (a USER gets 403). It asks the source about the active jobs somebody saved, applied to or is interviewing for "
 					+ "(SAVED, APPLIED, INTERVIEW) and about the recent jobs (sync.verify.recent-days) that match "
 					+ "some profile, up to sync.max-verifications-per-run per source. A job the source says is "
 					+ "closed becomes inactive (deactivatedCount); the message of the run says it is an open-job "
@@ -77,8 +79,10 @@ public class SyncController {
 	@ApiResponse(responseCode = "409",
 			description = "A sync or check is already running, the source asked for is disabled or cannot be "
 					+ "checked, or no enabled source can be checked")
-	@ApiResponse(responseCode = "401", description = "Missing or wrong X-Sync-Token (or SYNC_TOKEN is not configured)")
+	@ApiResponse(responseCode = "401", description = "Neither a valid X-Sync-Token nor a login")
+	@ApiResponse(responseCode = "403", description = "Logged in as a USER, without the DEV or ADMIN role")
 	@SecurityRequirement(name = OpenApiConfig.SYNC_TOKEN)
+	@SecurityRequirement(name = OpenApiConfig.BEARER)
 	public SyncStartResponse startVerification(@RequestBody(required = false) VerifyRequest request) {
 		return this.service.startVerification(request);
 	}

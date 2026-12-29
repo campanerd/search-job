@@ -3,6 +3,7 @@ package br.com.searchjob.auth.service;
 import br.com.searchjob.auth.config.AuthProperties;
 import br.com.searchjob.auth.model.RefreshToken;
 import br.com.searchjob.auth.repository.RefreshTokenRepository;
+import br.com.searchjob.user.enums.Role;
 import br.com.searchjob.user.model.User;
 import br.com.searchjob.user.repository.UserCommand;
 import br.com.searchjob.user.repository.UserRepository;
@@ -104,7 +105,7 @@ public class AuthService {
 		this.limits.loginByAccount().reset(normalizedEmail);
 		LocalDateTime now = LocalDateTime.now(this.clock);
 		this.refreshTokens.deleteExpired(user.getId(), now);
-		return newSession(user.getId(), UUID.randomUUID().toString(), now);
+		return newSession(user.getId(), user.getRole(), UUID.randomUUID().toString(), now);
 	}
 
 	/** A reused token ends its whole session: the owner or a thief used it before. */
@@ -126,8 +127,11 @@ public class AuthService {
 		if (token.isExpired(now)) {
 			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, INVALID_SESSION);
 		}
+		// the new access token carries the role the user has now
+		User user = this.users.findById(token.getUserId())
+			.orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, INVALID_SESSION));
 		token.revoke(now);
-		return newSession(token.getUserId(), token.getFamilyId(), now);
+		return newSession(user.getId(), user.getRole(), token.getFamilyId(), now);
 	}
 
 	/** Revokes the session; an unknown or missing token is not an error. */
@@ -141,13 +145,13 @@ public class AuthService {
 			.ifPresent((token) -> this.refreshTokens.revokeFamily(token.getFamilyId(), now));
 	}
 
-	private Session newSession(Long userId, String familyId, LocalDateTime now) {
+	private Session newSession(Long userId, Role role, String familyId, LocalDateTime now) {
 		byte[] bytes = new byte[32];
 		this.random.nextBytes(bytes);
 		String rawToken = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
 		LocalDateTime expiresAt = now.plus(this.properties.refreshToken().ttl());
 		this.refreshTokens.save(new RefreshToken(userId, sha256(rawToken), familyId, expiresAt));
-		return new Session(this.accessTokens.issue(userId), this.accessTokens.expiresInSeconds(), rawToken);
+		return new Session(this.accessTokens.issue(userId, role), this.accessTokens.expiresInSeconds(), rawToken);
 	}
 
 	private static String normalizeEmail(String email) {

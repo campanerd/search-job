@@ -1,5 +1,6 @@
 package br.com.searchjob.user.model;
 
+import br.com.searchjob.user.enums.Role;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -32,6 +33,11 @@ public class User {
 	// BCrypt hash; the password itself is never stored
 	@Column(length = 100)
 	private String passwordHash;
+
+	// set only in the database (by hand); the sign-up never takes it from the request
+	@Enumerated(EnumType.STRING)
+	@Column(nullable = false, length = 20)
+	private Role role = Role.USER;
 
 	@CreationTimestamp
 	private LocalDateTime createdAt;

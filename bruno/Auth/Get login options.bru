@@ -18,8 +18,9 @@ assert {
 }
 
 tests {
-  test("says whether the password reset by e-mail is on", function() {
+  test("says what is on", function() {
     expect(res.getBody().passwordReset).to.be.a("boolean");
+    expect(res.getBody()).to.have.property("googleClientId");
   });
 }
 

@@ -34,9 +34,8 @@ public class User {
 	@Column(length = 100)
 	private String passwordHash;
 
-	// changed only by an ADMIN (the first one, by hand in the database); the sign-up
-	// never
-	// takes it from the request
+	// changed only by an ADMIN (the first one, by hand in the database), never by the
+	// sign-up
 	@Enumerated(EnumType.STRING)
 	@Column(nullable = false, length = 20)
 	private Role role = Role.USER;

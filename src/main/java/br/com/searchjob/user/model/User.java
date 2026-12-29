@@ -34,7 +34,9 @@ public class User {
 	@Column(length = 100)
 	private String passwordHash;
 
-	// set only in the database (by hand); the sign-up never takes it from the request
+	// changed only by an ADMIN (the first one, by hand in the database); the sign-up
+	// never
+	// takes it from the request
 	@Enumerated(EnumType.STRING)
 	@Column(nullable = false, length = 20)
 	private Role role = Role.USER;
@@ -57,6 +59,10 @@ public class User {
 
 	public void rename(String name) {
 		this.name = name;
+	}
+
+	public void changeRole(Role role) {
+		this.role = role;
 	}
 
 	public void changeAbout(String about) {

@@ -1,0 +1,28 @@
+meta {
+  name: Get login options
+  type: http
+  seq: 6
+  tags: [
+    Auth
+  ]
+}
+
+get {
+  url: {{baseUrl}}/auth/options
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+}
+
+tests {
+  test("says whether the password reset by e-mail is on", function() {
+    expect(res.getBody().passwordReset).to.be.a("boolean");
+  });
+}
+
+docs {
+  What this server has turned on, so the login screen only shows what works. Needs no login.
+}

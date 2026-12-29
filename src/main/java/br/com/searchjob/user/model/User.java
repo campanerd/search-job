@@ -60,6 +60,10 @@ public class User {
 		this.name = name;
 	}
 
+	public void changePasswordHash(String passwordHash) {
+		this.passwordHash = passwordHash;
+	}
+
 	public void changeRole(Role role) {
 		this.role = role;
 	}

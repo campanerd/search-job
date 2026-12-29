@@ -63,6 +63,12 @@
             <artifactId>spring-boot-starter-oauth2-resource-server</artifactId>
         </dependency>
 
+        <!-- E-mail de "esqueci minha senha"; só liga com SPRING_MAIL_HOST -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
+        </dependency>
+
         <!-- Gera a descrição OpenAPI (/v3/api-docs) e serve o Swagger UI (/swagger-ui.html) -->
         <dependency>
             <groupId>org.springdoc</groupId>

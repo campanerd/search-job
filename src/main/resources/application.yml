@@ -20,6 +20,13 @@ spring:
     properties:
       hibernate:
         format_sql: true
+  mail:
+    properties:
+      # Servidor de e-mail lento ou fora do ar nao prende o envio; o STARTTLS e usado quando existe
+      mail.smtp.connectiontimeout: 10000
+      mail.smtp.timeout: 10000
+      mail.smtp.writetimeout: 10000
+      mail.smtp.starttls.enable: true
 
 server:
   # Sem login, a API só pode ser alcançada pela própria máquina; para mudar, use SERVER_ADDRESS
@@ -39,6 +46,12 @@ auth:
     # Local é http, então o cookie não pode exigir HTTPS; o perfil prod liga isto
     cookie-secure: false
   sync-token: ${SYNC_TOKEN:}
+  # "Esqueci minha senha": desligado até haver SPRING_MAIL_HOST (com SPRING_MAIL_PORT, SPRING_MAIL_USERNAME e
+  # SPRING_MAIL_PASSWORD, se o servidor pedir), MAIL_FROM (remetente) e PUBLIC_URL (endereço do front).
+  password-reset:
+    ttl: 30m
+    from: ${MAIL_FROM:}
+    public-url: ${PUBLIC_URL:}
 
 logging:
   level:

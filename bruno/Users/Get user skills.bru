@@ -8,13 +8,9 @@ meta {
 }
 
 get {
-  url: {{baseUrl}}/users/:userId/skills
+  url: {{baseUrl}}/users/me/skills
   body: none
   auth: inherit
-}
-
-params:path {
-  userId: 1
 }
 
 assert {
@@ -36,5 +32,4 @@ tests {
 docs {
   Technologies the user says to know, with the level (STUDYING, BASIC, INTERMEDIATE or ADVANCED), ordered by technology name (case-insensitive).
   An empty list means the user declared no skills yet.
-  Errors: 404 if the user does not exist.
 }

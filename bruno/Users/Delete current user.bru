@@ -1,5 +1,5 @@
 meta {
-  name: Delete user
+  name: Delete current user
   type: http
   seq: 3
   tags: [
@@ -8,13 +8,9 @@ meta {
 }
 
 delete {
-  url: {{baseUrl}}/users/:id
+  url: {{baseUrl}}/users/me
   body: none
   auth: inherit
-}
-
-params:path {
-  id: 
 }
 
 example {
@@ -22,12 +18,9 @@ example {
   description: User deleted
   
   request: {
-    url: {{baseUrl}}/users/:id
+    url: {{baseUrl}}/users/me
     method: DELETE
     mode: none
-    params:path: {
-      id: 
-    }
   }
   
   response: {
@@ -47,15 +40,12 @@ example {
 
 example {
   name: 404 Response
-  description: User not found
+  description: The user of the token no longer exists
   
   request: {
-    url: {{baseUrl}}/users/:id
+    url: {{baseUrl}}/users/me
     method: DELETE
     mode: none
-    params:path: {
-      id: 
-    }
   }
   
   response: {
@@ -78,12 +68,9 @@ example {
   description: The user still has profiles
   
   request: {
-    url: {{baseUrl}}/users/:id
+    url: {{baseUrl}}/users/me
     method: DELETE
     mode: none
-    params:path: {
-      id: 
-    }
   }
   
   response: {

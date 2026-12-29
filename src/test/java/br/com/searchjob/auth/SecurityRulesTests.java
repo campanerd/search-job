@@ -56,8 +56,8 @@ class SecurityRulesTests {
 
 	@Test
 	void everyFeatureNeedsALogin() throws Exception {
-		for (String path : new String[] { "/users", "/users/1", "/profiles?userId=1", "/jobs", "/technologies",
-				"/sync/runs", "/auth/me", "/users/1/skills" }) {
+		for (String path : new String[] { "/users/me", "/profiles", "/jobs", "/technologies", "/sync/runs", "/auth/me",
+				"/users/me/skills", "/users/me/applications" }) {
 			this.mockMvc.perform(get(path))
 				.andExpect(status().isUnauthorized())
 				.andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, containsString("Bearer")));
@@ -151,7 +151,7 @@ class SecurityRulesTests {
 				.header(HttpHeaders.AUTHORIZATION, userToken))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.items").isEmpty());
-		this.mockMvc.perform(get("/users/1 OR 1=1").header(HttpHeaders.AUTHORIZATION, userToken))
+		this.mockMvc.perform(get("/profiles/1 OR 1=1").header(HttpHeaders.AUTHORIZATION, userToken))
 			.andExpect(status().isBadRequest());
 		// the table is still there
 		this.mockMvc.perform(get("/jobs").header(HttpHeaders.AUTHORIZATION, userToken)).andExpect(status().isOk());

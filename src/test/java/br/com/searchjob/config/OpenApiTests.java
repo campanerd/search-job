@@ -33,13 +33,13 @@ class OpenApiTests {
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.paths['/health'].get.tags[0]").value("Health"))
 			.andExpect(jsonPath("$.paths['/health'].get.summary").value("Health check"))
-			.andExpect(jsonPath("$.paths['/users'].post.tags[0]").value("Users"))
-			.andExpect(jsonPath("$.paths['/users'].post.summary").value("Create user"))
-			.andExpect(jsonPath("$.paths['/users'].get.summary").value("List users"))
-			.andExpect(jsonPath("$.paths['/users/{id}'].get.summary").value("Get user by id"))
-			.andExpect(jsonPath("$.paths['/users/{id}'].put.summary").value("Update user"))
-			.andExpect(jsonPath("$.paths['/users/{id}'].delete.summary").value("Delete user"))
-			.andExpect(jsonPath("$.paths['/users/{id}'].delete.responses['409']").exists())
+			.andExpect(jsonPath("$.paths['/users/me'].get.tags[0]").value("Users"))
+			.andExpect(jsonPath("$.paths['/users/me'].get.summary").value("Get current user"))
+			.andExpect(jsonPath("$.paths['/users/me'].put.summary").value("Update current user"))
+			.andExpect(jsonPath("$.paths['/users/me'].delete.summary").value("Delete current user"))
+			.andExpect(jsonPath("$.paths['/users/me'].delete.responses['409']").exists())
+			.andExpect(jsonPath("$.paths['/users']").doesNotExist())
+			.andExpect(jsonPath("$.paths['/users/{id}']").doesNotExist())
 			.andExpect(jsonPath("$.paths['/profiles'].post.tags[0]").value("Profiles"))
 			.andExpect(jsonPath("$.paths['/profiles'].post.summary").value("Create profile"))
 			.andExpect(jsonPath("$.paths['/profiles'].get.summary").value("List profiles"))
@@ -61,13 +61,11 @@ class OpenApiTests {
 	void documentsTheUserSkillApis() throws Exception {
 		this.mockMvc.perform(get("/v3/api-docs"))
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.paths['/users/{userId}/skills'].get.tags[0]").value("Users"))
-			.andExpect(jsonPath("$.paths['/users/{userId}/skills'].get.summary").value("Get user skills"))
-			.andExpect(jsonPath("$.paths['/users/{userId}/skills'].get.responses['404']").exists())
-			.andExpect(jsonPath("$.paths['/users/{userId}/skills'].put.tags[0]").value("Users"))
-			.andExpect(jsonPath("$.paths['/users/{userId}/skills'].put.summary").value("Replace user skills"))
-			.andExpect(jsonPath("$.paths['/users/{userId}/skills'].put.responses['400']").exists())
-			.andExpect(jsonPath("$.paths['/users/{userId}/skills'].put.responses['404']").exists());
+			.andExpect(jsonPath("$.paths['/users/me/skills'].get.tags[0]").value("Users"))
+			.andExpect(jsonPath("$.paths['/users/me/skills'].get.summary").value("Get user skills"))
+			.andExpect(jsonPath("$.paths['/users/me/skills'].put.tags[0]").value("Users"))
+			.andExpect(jsonPath("$.paths['/users/me/skills'].put.summary").value("Replace user skills"))
+			.andExpect(jsonPath("$.paths['/users/me/skills'].put.responses['400']").exists());
 	}
 
 	@Test

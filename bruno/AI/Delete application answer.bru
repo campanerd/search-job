@@ -8,13 +8,12 @@ meta {
 }
 
 delete {
-  url: {{baseUrl}}/users/:userId/jobs/:jobId/answers/:answerId
+  url: {{baseUrl}}/users/me/jobs/:jobId/answers/:answerId
   body: none
   auth: inherit
 }
 
 params:path {
-  userId: 1
   jobId: 1
   answerId: 999999
 }
@@ -24,7 +23,7 @@ assert {
 }
 
 tests {
-  // The draft id 999999 does not exist: 404 (or 204 if it somehow does; 404 as well when the user or job is missing)
+  // The draft id 999999 does not exist: 404 (or 204 if it somehow does; 404 as well when the job is missing)
   test("deletes the draft (204) or answers 404", function() {
     expect([204, 404]).to.include(res.getStatus());
   });

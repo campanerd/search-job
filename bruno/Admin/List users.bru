@@ -1,0 +1,43 @@
+meta {
+  name: List users
+  type: http
+  seq: 1
+  tags: [
+    Admin
+  ]
+}
+
+get {
+  url: {{baseUrl}}/admin/users?page=0&size=20
+  body: none
+  auth: inherit
+}
+
+params:query {
+  page: 0
+  size: 20
+}
+
+assert {
+  res.status: in [200, 403]
+}
+
+tests {
+  // The account created by "Auth > Register" is a USER, so it gets 403. Log in as an ADMIN to see the list.
+  test("returns the page of users to an ADMIN, or 403 to the others", function() {
+    if (res.getStatus() !== 200) {
+      return;
+    }
+    const body = res.getBody();
+    expect(body.items).to.be.an("array");
+    body.items.forEach(function(user) {
+      expect(["USER", "DEV", "ADMIN"]).to.include(user.role);
+      expect(user).to.not.have.property("passwordHash");
+    });
+  });
+}
+
+docs {
+  Paginated list of the users, by name (id, name, e-mail, role and creation date). size goes from 1 to 100.
+  Errors: 400 for an invalid page or size; 403 when the logged-in user is not an ADMIN.
+}

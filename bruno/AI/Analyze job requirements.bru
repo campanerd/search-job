@@ -72,5 +72,5 @@ docs {
   The AI is off by default (it needs ai.enabled=true and the variable AI_API_KEY): then this API answers 503 with a
   message in Portuguese. To read a saved analysis with the AI off, use "Get job analysis".
   Errors: 404 job not found; 422 the job has no description and no technologies; 429 daily limit reached
-  (ai.max-requests-per-day) or the provider refused; 502 the provider failed or answered something unusable; 503 the AI is off.
+  (ai.max-requests-per-day, or ai.max-requests-per-user-per-day for a USER) or the provider refused; 502 the provider failed or answered something unusable; 503 the AI is off.
 }

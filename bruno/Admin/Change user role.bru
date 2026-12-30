@@ -1,0 +1,45 @@
+meta {
+  name: Change user role
+  type: http
+  seq: 2
+  tags: [
+    Admin
+  ]
+}
+
+put {
+  url: {{baseUrl}}/admin/users/:id/role
+  body: json
+  auth: inherit
+}
+
+params:path {
+  id: 0
+}
+
+body:json {
+  {
+    "role": "DEV"
+  }
+}
+
+assert {
+  res.status: in [200, 403, 404, 409]
+}
+
+tests {
+  // Id 0 does not exist: put the id of a user (see "List users") to really change a role.
+  test("returns the user with the new role when it exists", function() {
+    if (res.getStatus() === 200) {
+      expect(res.getBody().role).to.equal("DEV");
+    }
+  });
+}
+
+docs {
+  Sets the role of another user: USER, DEV or ADMIN. The sessions of that user end, so the new role is worth at the next login;
+  an access token in use still carries the old role until it expires (at most 15 minutes).
+  The first ADMIN is set by hand in the database: UPDATE app_user SET role = 'ADMIN' WHERE email = '...';
+  Errors: 400 for a missing or unknown role; 403 when the logged-in user is not an ADMIN; 404 user not found;
+  409 when an ADMIN tries to change their own role.
+}

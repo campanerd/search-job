@@ -47,7 +47,7 @@ import java.util.regex.Pattern;
  * whether it is still open ({@code vaga_encerrada} of the detail). These calls go one at
  * a time, with the same interval and the same 429 handling.
  */
-public class MeuPadrinhoJobSource implements JobSource {
+public class MeuPadrinhoJobSource implements JobSource, AutoCloseable {
 
 	private static final Logger log = LoggerFactory.getLogger(MeuPadrinhoJobSource.class);
 
@@ -92,6 +92,17 @@ public class MeuPadrinhoJobSource implements JobSource {
 		this.sleeper = sleeper;
 		this.mapper = new MeuPadrinhoJobMapper(clock);
 		this.httpClient = HttpClient.newBuilder().connectTimeout(properties.requestTimeout()).build();
+	}
+
+	/**
+	 * Releases the HTTP client; Spring calls it when the application stops. An open
+	 * client holds a thread until it is garbage collected (on Windows, JDK 26 allows
+	 * about 256 of them), and past the limit a request never returns, not even by
+	 * timeout.
+	 */
+	@Override
+	public void close() {
+		this.httpClient.shutdownNow();
 	}
 
 	@Override

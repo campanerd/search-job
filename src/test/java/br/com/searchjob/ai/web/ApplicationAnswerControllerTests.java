@@ -5,6 +5,7 @@ import br.com.searchjob.ai.client.AiException;
 import br.com.searchjob.ai.client.AiRequest;
 import br.com.searchjob.profile.enums.Requirement;
 import br.com.searchjob.user.enums.SkillLevel;
+import br.com.searchjob.support.LoggedInMockMvcConfiguration;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -141,7 +142,7 @@ class ApplicationAnswerControllerTests extends AiControllerTestSupport {
 		long jobId = createJob("ext-1", "Java Developer", "Vaga que pede Kubernetes");
 		this.fakeAi
 			.reply("{\"requirements\": [{\"name\": \"Kubernetes\", \"kind\": \"TECHNOLOGY\", \"required\": true}]}");
-		this.mockMvc.perform(post("/jobs/" + jobId + "/analysis?userId=" + userId)).andExpect(status().isOk());
+		this.mockMvc.perform(post("/jobs/" + jobId + "/analysis")).andExpect(status().isOk());
 
 		this.fakeAi.reply(draft("Estudo Kubernetes.", "Kubernetes"));
 		answer(userId, jobId, "{\"question\": \"Q\"}").andExpect(status().isCreated())
@@ -159,7 +160,7 @@ class ApplicationAnswerControllerTests extends AiControllerTestSupport {
 		this.fakeAi.reply(draft("Segunda", "Java"));
 		long second = id(answer(userId, jobId, "{\"question\": \"Pergunta 2\"}"));
 
-		this.mockMvc.perform(get(path(userId, jobId)))
+		this.mockMvc.perform(get(path(userId, jobId)).with(LoggedInMockMvcConfiguration.as(userId)))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.length()").value(2))
 			.andExpect(jsonPath("$[0].id").value(second))
@@ -167,11 +168,12 @@ class ApplicationAnswerControllerTests extends AiControllerTestSupport {
 			.andExpect(jsonPath("$[0].undeclaredClaims[0]").value("Java"))
 			.andExpect(jsonPath("$[1].id").value(first));
 
-		this.mockMvc.perform(delete(path(userId, jobId) + "/" + second)).andExpect(status().isNoContent());
-		this.mockMvc.perform(get(path(userId, jobId)))
+		this.mockMvc.perform(delete(path(userId, jobId) + "/" + second).with(LoggedInMockMvcConfiguration.as(userId)))
+			.andExpect(status().isNoContent());
+		this.mockMvc.perform(get(path(userId, jobId)).with(LoggedInMockMvcConfiguration.as(userId)))
 			.andExpect(jsonPath("$.length()").value(1))
 			.andExpect(jsonPath("$[0].id").value(first));
-		this.mockMvc.perform(delete(path(userId, jobId) + "/" + second))
+		this.mockMvc.perform(delete(path(userId, jobId) + "/" + second).with(LoggedInMockMvcConfiguration.as(userId)))
 			.andExpect(status().isNotFound())
 			.andExpect(jsonPath("$.detail").value(containsString("não encontrado")));
 	}
@@ -185,14 +187,19 @@ class ApplicationAnswerControllerTests extends AiControllerTestSupport {
 		this.fakeAi.reply(draft("Texto", "Java"));
 		long answerId = id(answer(userId, jobId, "{\"question\": \"Q\"}"));
 
-		this.mockMvc.perform(get(path(otherUserId, jobId)))
+		this.mockMvc.perform(get(path(otherUserId, jobId)).with(LoggedInMockMvcConfiguration.as(otherUserId)))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.length()").value(0));
-		this.mockMvc.perform(get(path(userId, otherJobId)))
+		this.mockMvc.perform(get(path(userId, otherJobId)).with(LoggedInMockMvcConfiguration.as(userId)))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.length()").value(0));
-		this.mockMvc.perform(delete(path(otherUserId, jobId) + "/" + answerId)).andExpect(status().isNotFound());
-		this.mockMvc.perform(delete(path(userId, otherJobId) + "/" + answerId)).andExpect(status().isNotFound());
+		this.mockMvc
+			.perform(delete(path(otherUserId, jobId) + "/" + answerId)
+				.with(LoggedInMockMvcConfiguration.as(otherUserId)))
+			.andExpect(status().isNotFound());
+		this.mockMvc
+			.perform(delete(path(userId, otherJobId) + "/" + answerId).with(LoggedInMockMvcConfiguration.as(userId)))
+			.andExpect(status().isNotFound());
 		assertThat(this.answerRepository.count()).isEqualTo(1);
 	}
 
@@ -217,8 +224,10 @@ class ApplicationAnswerControllerTests extends AiControllerTestSupport {
 
 		answer(999999, jobId, "{\"question\": \"Q\"}").andExpect(status().isNotFound());
 		answer(userId, 999999, "{\"question\": \"Q\"}").andExpect(status().isNotFound());
-		this.mockMvc.perform(get(path(999999, jobId))).andExpect(status().isNotFound());
-		this.mockMvc.perform(get(path(userId, 999999))).andExpect(status().isNotFound());
+		this.mockMvc.perform(get(path(999999, jobId)).with(LoggedInMockMvcConfiguration.as(999999)))
+			.andExpect(status().isNotFound());
+		this.mockMvc.perform(get(path(userId, 999999)).with(LoggedInMockMvcConfiguration.as(userId)))
+			.andExpect(status().isNotFound());
 		assertThat(this.fakeAi.requests()).isEmpty();
 	}
 
@@ -302,7 +311,8 @@ class ApplicationAnswerControllerTests extends AiControllerTestSupport {
 		answer(otherUserId, jobId, "{\"question\": \"Q\"}").andExpect(status().isCreated());
 		assertThat(this.answerRepository.count()).isEqualTo(2);
 
-		this.mockMvc.perform(delete("/users/" + userId)).andExpect(status().isNoContent());
+		this.mockMvc.perform(delete("/users/me").with(LoggedInMockMvcConfiguration.as(userId)))
+			.andExpect(status().isNoContent());
 
 		assertThat(this.answerRepository.count()).isEqualTo(1);
 		assertThat(this.answerRepository.findAll())
@@ -318,11 +328,13 @@ class ApplicationAnswerControllerTests extends AiControllerTestSupport {
 	}
 
 	private static String path(long userId, long jobId) {
-		return "/users/" + userId + "/jobs/" + jobId + "/answers";
+		return "/users/me/jobs/" + jobId + "/answers";
 	}
 
 	private ResultActions answer(long userId, long jobId, String body) throws Exception {
-		return this.mockMvc.perform(post(path(userId, jobId)).contentType(MediaType.APPLICATION_JSON).content(body));
+		return this.mockMvc.perform(post(path(userId, jobId)).with(LoggedInMockMvcConfiguration.as(userId))
+			.contentType(MediaType.APPLICATION_JSON)
+			.content(body));
 	}
 
 	private static long id(ResultActions result) throws Exception {

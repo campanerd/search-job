@@ -64,6 +64,8 @@ public class JobAnalysisService {
 
 	private final AiGateway gateway;
 
+	private final UserAiGateway userGateway;
+
 	private final JsonMapper jsonMapper;
 
 	private final Clock clock;
@@ -95,7 +97,7 @@ public class JobAnalysisService {
 			model = SOURCE_MODEL;
 		}
 		else {
-			AiResponse response = this.gateway.ask(buildRequest(job, description));
+			AiResponse response = this.userGateway.ask(userId, buildRequest(job, description));
 			requirements = withSourceTechnologies(parseRequirements(response.text()), job.technologies());
 			model = PromptText.cut(response.model(), 100);
 		}

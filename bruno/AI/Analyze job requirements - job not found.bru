@@ -14,7 +14,6 @@ post {
 }
 
 params:query {
-  userId: 1
   refresh: false
 }
 
@@ -27,7 +26,7 @@ script:pre-request {
   // scripts/bruno-sync.mjs can match it), so the query string is added here, once
   const url = req.getUrl();
   if (url.indexOf("?") < 0) {
-    req.setUrl(url + "?userId=1&refresh=false");
+    req.setUrl(url + "?refresh=false");
   }
 }
 

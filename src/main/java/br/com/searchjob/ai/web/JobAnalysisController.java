@@ -2,10 +2,13 @@ package br.com.searchjob.ai.web;
 
 import br.com.searchjob.ai.dto.JobAnalysisResponse;
 import br.com.searchjob.ai.service.JobAnalysisService;
+import br.com.searchjob.auth.web.CurrentUser;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -31,15 +34,16 @@ public class JobAnalysisController {
 					+ "Error messages are in Portuguese, in the detail field.")
 	@ApiResponse(responseCode = "200",
 			description = "Requirements compared with the user (cached tells if the model was called)")
-	@ApiResponse(responseCode = "404", description = "Job or user not found")
+	@ApiResponse(responseCode = "404", description = "Job not found")
 	@ApiResponse(responseCode = "422", description = "The job has neither description nor technologies")
 	@ApiResponse(responseCode = "429",
-			description = "Daily limit of AI requests reached, or the provider refused for too many requests")
+			description = "Daily limit of AI requests reached (of the app, or of a user with the USER role), or "
+					+ "the provider refused for too many requests")
 	@ApiResponse(responseCode = "502", description = "The provider failed or answered something unusable")
 	@ApiResponse(responseCode = "503", description = "The AI is off (no AI_API_KEY or ai.enabled=false)")
-	public JobAnalysisResponse analyzeJob(@PathVariable Long jobId, @RequestParam Long userId,
+	public JobAnalysisResponse analyzeJob(@AuthenticationPrincipal Jwt jwt, @PathVariable Long jobId,
 			@RequestParam(defaultValue = "false") boolean refresh) {
-		return this.service.analyze(jobId, userId, refresh);
+		return this.service.analyze(jobId, CurrentUser.id(jwt), refresh);
 	}
 
 	@GetMapping
@@ -47,9 +51,9 @@ public class JobAnalysisController {
 			description = "Returns the saved analysis of the job compared with the skills of the user, without calling "
 					+ "the model (it works with the AI off).")
 	@ApiResponse(responseCode = "200", description = "Saved analysis compared with the user")
-	@ApiResponse(responseCode = "404", description = "Job or user not found, or the job was not analysed yet")
-	public JobAnalysisResponse getJobAnalysis(@PathVariable Long jobId, @RequestParam Long userId) {
-		return this.service.get(jobId, userId);
+	@ApiResponse(responseCode = "404", description = "Job not found, or the job was not analysed yet")
+	public JobAnalysisResponse getJobAnalysis(@AuthenticationPrincipal Jwt jwt, @PathVariable Long jobId) {
+		return this.service.get(jobId, CurrentUser.id(jwt));
 	}
 
 }

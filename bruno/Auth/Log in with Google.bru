@@ -1,0 +1,41 @@
+meta {
+  name: Log in with Google
+  type: http
+  seq: 9
+  tags: [
+    Auth
+  ]
+}
+
+post {
+  url: {{baseUrl}}/auth/google
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "credential": "id-token-of-the-google-button"
+  }
+}
+
+assert {
+  res.status: in [200, 401, 409, 429, 503]
+}
+
+tests {
+  // The real credential comes from the Google button of the front.
+  test("refuses an invented credential, or says the Google login is off", function() {
+    if (req.getBody().credential === "id-token-of-the-google-button") {
+      expect([401, 429, 503]).to.include(res.getStatus());
+    }
+  });
+}
+
+docs {
+  Checks the ID token of the Google button and answers like Log in. Off by default (503): it needs GOOGLE_CLIENT_ID.
+  The first login creates the account or links the one with the same e-mail. If that account had a password and nobody had proved
+  to own the e-mail, the password stops working (passwordRemoved is true): use Forgot password to create another.
+  Errors: 400 for a blank credential; 401 when the token is not from Google, not for this app or expired; 409 when the e-mail
+  already has an account and Google does not run that mailbox; 429 after too many attempts; 503 off, or Google out of reach.
+}

@@ -13,6 +13,7 @@ import br.com.searchjob.sync.JobSourceException;
 import br.com.searchjob.sync.JobSourceRateLimitedException;
 import br.com.searchjob.sync.SearchKeys;
 import br.com.searchjob.sync.SyncProperties;
+import br.com.searchjob.sync.apibr.ApiBrTitlePass;
 import br.com.searchjob.sync.enums.SyncStatus;
 import br.com.searchjob.sync.model.Search;
 import br.com.searchjob.sync.model.SyncRun;
@@ -71,6 +72,8 @@ public class SyncWorker {
 
 	private final DescriptionTechnologyLinker linker;
 
+	private final ApiBrTitlePass titlePass;
+
 	private final JobTechnologyEnricher enricher;
 
 	private final SyncProperties properties;
@@ -99,6 +102,7 @@ public class SyncWorker {
 			execute(source, filters, counters);
 			fetchDetails(source, counters);
 			linkPendingDescriptions(counters);
+			readPendingTitles(counters);
 		}
 		catch (JobSourceDisabledException ex) {
 			failure = "Source is disabled: " + ex.getMessage();
@@ -266,6 +270,20 @@ public class SyncWorker {
 	}
 
 	/**
+	 * Like {@link #linkPendingDescriptions}, for the level and the work mode of the API
+	 * BR jobs already saved (see {@link ApiBrTitlePass}). A failure never makes the run
+	 * fail.
+	 */
+	private void readPendingTitles(Counters counters) {
+		try {
+			counters.titleFilledJobs = this.titlePass.fillPending();
+		}
+		catch (RuntimeException ex) {
+			log.warn("Could not read the titles of the saved API BR jobs: {}", ex.toString());
+		}
+	}
+
+	/**
 	 * Last step of the run, only when {@code sync.ai-enrichment.enabled} is true: the AI
 	 * reads the text of the recent jobs of interest that still have no technology (see
 	 * {@link JobTechnologyEnricher}). It never fails the run: if the AI is off or
@@ -341,6 +359,9 @@ public class SyncWorker {
 		if (counters.textLinkedJobs > 0) {
 			parts.add("Technologies read from descriptions: " + counters.textLinkedJobs + " job(s)");
 		}
+		if (counters.titleFilledJobs > 0) {
+			parts.add("Level or work mode read from titles: " + counters.titleFilledJobs + " saved job(s)");
+		}
 		JobTechnologyEnricher.Result ai = counters.aiResult;
 		if (ai != null && ai.jobsLinked() > 0) {
 			parts.add("Technologies read by the AI: " + ai.jobsLinked() + " job(s)");
@@ -390,6 +411,9 @@ public class SyncWorker {
 
 		/** Jobs that got technologies from their description (new, known or old ones). */
 		int textLinkedJobs;
+
+		/** Saved API BR jobs that got the level or the work mode from their title. */
+		int titleFilledJobs;
 
 		/** What the AI step did; null if it did not run. */
 		JobTechnologyEnricher.Result aiResult;

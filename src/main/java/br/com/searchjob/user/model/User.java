@@ -1,5 +1,6 @@
 package br.com.searchjob.user.model;
 
+import br.com.searchjob.user.enums.Role;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -29,9 +30,22 @@ public class User {
 	@Column(length = 254)
 	private String email;
 
-	// BCrypt hash; the password itself is never stored
+	// BCrypt hash; the password itself is never stored. Null for who only uses Google
 	@Column(length = 100)
 	private String passwordHash;
+
+	// id of the Google account; null until the first login with Google
+	private String googleSubject;
+
+	// whether the person proved to own the e-mail (Google, or the password reset link)
+	@Column(nullable = false)
+	private boolean emailVerified;
+
+	// changed only by an ADMIN (the first one, by hand in the database), never by the
+	// sign-up
+	@Enumerated(EnumType.STRING)
+	@Column(nullable = false, length = 20)
+	private Role role = Role.USER;
 
 	@CreationTimestamp
 	private LocalDateTime createdAt;
@@ -51,6 +65,22 @@ public class User {
 
 	public void rename(String name) {
 		this.name = name;
+	}
+
+	public void linkGoogle(String googleSubject) {
+		this.googleSubject = googleSubject;
+	}
+
+	public void verifyEmail() {
+		this.emailVerified = true;
+	}
+
+	public void changePasswordHash(String passwordHash) {
+		this.passwordHash = passwordHash;
+	}
+
+	public void changeRole(Role role) {
+		this.role = role;
 	}
 
 	public void changeAbout(String about) {

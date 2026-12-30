@@ -84,7 +84,7 @@ import java.util.stream.Collectors;
  * warning in the log and in the result) instead of throwing everything away; if nothing
  * was read, it throws.
  */
-public class FreehireJobSource implements JobSource {
+public class FreehireJobSource implements JobSource, AutoCloseable {
 
 	private static final Logger log = LoggerFactory.getLogger(FreehireJobSource.class);
 
@@ -131,6 +131,17 @@ public class FreehireJobSource implements JobSource {
 		this.sleeper = sleeper;
 		this.mapper = new FreehireJobMapper(clock);
 		this.httpClient = HttpClient.newBuilder().connectTimeout(properties.requestTimeout()).build();
+	}
+
+	/**
+	 * Releases the HTTP client; Spring calls it when the application stops. An open
+	 * client holds a thread until it is garbage collected (on Windows, JDK 26 allows
+	 * about 256 of them), and past the limit a request never returns, not even by
+	 * timeout.
+	 */
+	@Override
+	public void close() {
+		this.httpClient.shutdownNow();
 	}
 
 	@Override

@@ -22,6 +22,11 @@ public class EmptyDatabaseTestListener extends AbstractTestExecutionListener {
 	}
 
 	@Override
+	public void beforeTestMethod(TestContext testContext) {
+		LoggedInMockMvcConfiguration.resetUser();
+	}
+
+	@Override
 	public void beforeTestClass(TestContext testContext) {
 		JdbcTemplate jdbc = testContext.getApplicationContext().getBeanProvider(JdbcTemplate.class).getIfAvailable();
 		if (jdbc != null) {

@@ -8,13 +8,12 @@ meta {
 }
 
 delete {
-  url: {{baseUrl}}/users/:userId/applications/:jobId
+  url: {{baseUrl}}/users/me/applications/:jobId
   body: none
   auth: inherit
 }
 
 params:path {
-  userId: 1
   jobId: 1
 }
 
@@ -24,5 +23,5 @@ assert {
 
 docs {
   Deletes the application of the user to the job (the job and the user stay). Run it after "Save application".
-  Errors: 404 if the user or the application does not exist.
+  Errors: 404 if the application does not exist.
 }

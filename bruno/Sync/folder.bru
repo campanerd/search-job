@@ -12,5 +12,5 @@ auth {
 
 docs {
   Fetch the newest jobs from the sources and store the new ones.
-  Start sync and Start open-job check need the service token: set syncToken in the local environment (a secret, kept out of the file) to the same value as SYNC_TOKEN in the app.
+  Start sync and Start open-job check need the service token or the login of a DEV or ADMIN user. With the token: set syncToken in the local environment (a secret, kept out of the file) to the same value as SYNC_TOKEN in the app. With a login: run Auth > Log in as a DEV or ADMIN user (a USER gets 403); an ADMIN changes the role in Admin > Change user role, and it reaches the token at the next login.
 }

@@ -47,7 +47,7 @@ import java.util.Map;
  * warning in the log) instead of throwing everything away; if nothing was read, it
  * throws.
  */
-public class HimalayasJobSource implements JobSource {
+public class HimalayasJobSource implements JobSource, AutoCloseable {
 
 	private static final Logger log = LoggerFactory.getLogger(HimalayasJobSource.class);
 
@@ -86,6 +86,17 @@ public class HimalayasJobSource implements JobSource {
 		this.sleeper = sleeper;
 		this.mapper = new HimalayasJobMapper(clock);
 		this.httpClient = HttpClient.newBuilder().connectTimeout(properties.requestTimeout()).build();
+	}
+
+	/**
+	 * Releases the HTTP client; Spring calls it when the application stops. An open
+	 * client holds a thread until it is garbage collected (on Windows, JDK 26 allows
+	 * about 256 of them), and past the limit a request never returns, not even by
+	 * timeout.
+	 */
+	@Override
+	public void close() {
+		this.httpClient.shutdownNow();
 	}
 
 	@Override

@@ -24,6 +24,14 @@ public class ProfileQuery {
 			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Profile " + id + " not found"));
 	}
 
+	/** The profile of this user; one that belongs to someone else is "not found". */
+	@Transactional(readOnly = true)
+	public Profile getProfile(Long userId, Long id) {
+		return this.repository.findById(id)
+			.filter((profile) -> profile.getUserId().equals(userId))
+			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Profile " + id + " not found"));
+	}
+
 	@Transactional(readOnly = true)
 	public List<Profile> listProfiles(Long userId) {
 		this.userQuery.getUser(userId);

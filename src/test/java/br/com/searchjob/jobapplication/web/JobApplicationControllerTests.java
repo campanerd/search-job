@@ -8,7 +8,9 @@ import br.com.searchjob.jobapplication.repository.JobApplicationRepository;
 import br.com.searchjob.profile.repository.ProfileRepository;
 import br.com.searchjob.profile.repository.ProfileTechnologyRepository;
 import br.com.searchjob.technology.repository.TechnologyRepository;
+import br.com.searchjob.user.model.User;
 import br.com.searchjob.user.repository.UserRepository;
+import br.com.searchjob.support.LoggedInMockMvcConfiguration;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -94,7 +96,7 @@ class JobApplicationControllerTests {
 			.andExpect(jsonPath("$.updatedAt").isString());
 
 		assertThat(this.repository.count()).isEqualTo(1);
-		this.mockMvc.perform(get("/users/" + this.userId + "/applications"))
+		this.mockMvc.perform(get("/users/me/applications").with(LoggedInMockMvcConfiguration.as(this.userId)))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.length()").value(1))
 			.andExpect(jsonPath("$[0].jobId").value(this.jobId))
@@ -123,9 +125,9 @@ class JobApplicationControllerTests {
 
 		save(this.userId, this.jobId, "SAVED", "again").andExpect(status().isOk());
 		this.mockMvc
-			.perform(
-					put("/users/" + this.userId + "/applications/" + this.jobId).contentType(MediaType.APPLICATION_JSON)
-						.content("{\"status\":\"SAVED\"}"))
+			.perform(put("/users/me/applications/" + this.jobId).with(LoggedInMockMvcConfiguration.as(this.userId))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"status\":\"SAVED\"}"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.notes").doesNotExist());
 	}
@@ -183,17 +185,17 @@ class JobApplicationControllerTests {
 		save(this.userId, this.jobId, "SAVED", null).andExpect(status().isOk());
 		save(otherUser, this.jobId, "APPLIED", null).andExpect(status().isOk());
 
-		this.mockMvc.perform(get("/users/" + this.userId + "/applications"))
+		this.mockMvc.perform(get("/users/me/applications").with(LoggedInMockMvcConfiguration.as(this.userId)))
 			.andExpect(jsonPath("$.length()").value(1))
 			.andExpect(jsonPath("$[0].status").value("SAVED"));
-		this.mockMvc.perform(get("/users/" + otherUser + "/applications"))
+		this.mockMvc.perform(get("/users/me/applications").with(LoggedInMockMvcConfiguration.as(otherUser)))
 			.andExpect(jsonPath("$.length()").value(1))
 			.andExpect(jsonPath("$[0].status").value("APPLIED"));
 	}
 
 	@Test
 	void listsAnEmptyListWhenTheUserHasNoApplications() throws Exception {
-		this.mockMvc.perform(get("/users/" + this.userId + "/applications"))
+		this.mockMvc.perform(get("/users/me/applications").with(LoggedInMockMvcConfiguration.as(this.userId)))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.length()").value(0));
 	}
@@ -208,7 +210,7 @@ class JobApplicationControllerTests {
 		Thread.sleep(20);
 		save(this.userId, third, "SAVED", null);
 
-		this.mockMvc.perform(get("/users/" + this.userId + "/applications"))
+		this.mockMvc.perform(get("/users/me/applications").with(LoggedInMockMvcConfiguration.as(this.userId)))
 			.andExpect(jsonPath("$.length()").value(3))
 			.andExpect(jsonPath("$[0].jobId").value(third))
 			.andExpect(jsonPath("$[1].jobId").value(second))
@@ -218,7 +220,7 @@ class JobApplicationControllerTests {
 		// Atualizar a mais antiga a coloca no topo
 		Thread.sleep(20);
 		save(this.userId, this.jobId, "APPLIED", null);
-		this.mockMvc.perform(get("/users/" + this.userId + "/applications"))
+		this.mockMvc.perform(get("/users/me/applications").with(LoggedInMockMvcConfiguration.as(this.userId)))
 			.andExpect(jsonPath("$[0].jobId").value(this.jobId))
 			.andExpect(jsonPath("$[1].jobId").value(third))
 			.andExpect(jsonPath("$[2].jobId").value(second));
@@ -232,15 +234,21 @@ class JobApplicationControllerTests {
 		save(this.userId, second, "APPLIED", null);
 		save(this.userId, third, "APPLIED", null);
 
-		this.mockMvc.perform(get("/users/" + this.userId + "/applications").param("status", "APPLIED"))
+		this.mockMvc
+			.perform(get("/users/me/applications").with(LoggedInMockMvcConfiguration.as(this.userId))
+				.param("status", "APPLIED"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.length()").value(2))
 			.andExpect(jsonPath("$[0].status").value("APPLIED"))
 			.andExpect(jsonPath("$[1].status").value("APPLIED"));
-		this.mockMvc.perform(get("/users/" + this.userId + "/applications").param("status", "SAVED"))
+		this.mockMvc
+			.perform(get("/users/me/applications").with(LoggedInMockMvcConfiguration.as(this.userId))
+				.param("status", "SAVED"))
 			.andExpect(jsonPath("$.length()").value(1))
 			.andExpect(jsonPath("$[0].jobId").value(this.jobId));
-		this.mockMvc.perform(get("/users/" + this.userId + "/applications").param("status", "DISCARDED"))
+		this.mockMvc
+			.perform(get("/users/me/applications").with(LoggedInMockMvcConfiguration.as(this.userId))
+				.param("status", "DISCARDED"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.length()").value(0));
 	}
@@ -248,7 +256,9 @@ class JobApplicationControllerTests {
 	@Test
 	void listingRejectsInvalidStatus() throws Exception {
 		for (String invalid : new String[] { "MAYBE", "applied", "APPLIED2" }) {
-			this.mockMvc.perform(get("/users/" + this.userId + "/applications").param("status", invalid))
+			this.mockMvc
+				.perform(get("/users/me/applications").with(LoggedInMockMvcConfiguration.as(this.userId))
+					.param("status", invalid))
 				.andExpect(status().isBadRequest());
 		}
 	}
@@ -257,14 +267,17 @@ class JobApplicationControllerTests {
 	void anEmptyStatusMeansNoFilter() throws Exception {
 		save(this.userId, this.jobId, "SAVED", null);
 
-		this.mockMvc.perform(get("/users/" + this.userId + "/applications").param("status", ""))
+		this.mockMvc
+			.perform(get("/users/me/applications").with(LoggedInMockMvcConfiguration.as(this.userId))
+				.param("status", ""))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.length()").value(1));
 	}
 
 	@Test
 	void listingReturnsNotFoundForUnknownUser() throws Exception {
-		this.mockMvc.perform(get("/users/999999/applications")).andExpect(status().isNotFound());
+		this.mockMvc.perform(get("/users/me/applications").with(LoggedInMockMvcConfiguration.as(999999)))
+			.andExpect(status().isNotFound());
 	}
 
 	@Test
@@ -273,32 +286,40 @@ class JobApplicationControllerTests {
 		save(this.userId, this.jobId, "SAVED", null);
 		save(this.userId, second, "SAVED", null);
 
-		this.mockMvc.perform(delete("/users/" + this.userId + "/applications/" + this.jobId))
+		this.mockMvc
+			.perform(delete("/users/me/applications/" + this.jobId).with(LoggedInMockMvcConfiguration.as(this.userId)))
 			.andExpect(status().isNoContent());
 
 		assertThat(this.repository.count()).isEqualTo(1);
 		assertThat(this.jobRepository.count()).isEqualTo(2);
-		this.mockMvc.perform(get("/users/" + this.userId + "/applications"))
+		this.mockMvc.perform(get("/users/me/applications").with(LoggedInMockMvcConfiguration.as(this.userId)))
 			.andExpect(jsonPath("$.length()").value(1))
 			.andExpect(jsonPath("$[0].jobId").value(second));
-		this.mockMvc.perform(get("/users/" + this.userId)).andExpect(status().isOk());
+		this.mockMvc.perform(get("/users/me").with(LoggedInMockMvcConfiguration.as(this.userId)))
+			.andExpect(status().isOk());
 	}
 
 	@Test
 	void deletingReturnsNotFoundForUnknownApplicationOrUser() throws Exception {
-		this.mockMvc.perform(delete("/users/" + this.userId + "/applications/" + this.jobId))
+		this.mockMvc
+			.perform(delete("/users/me/applications/" + this.jobId).with(LoggedInMockMvcConfiguration.as(this.userId)))
 			.andExpect(status().isNotFound());
-		this.mockMvc.perform(delete("/users/" + this.userId + "/applications/999999")).andExpect(status().isNotFound());
-		this.mockMvc.perform(delete("/users/999999/applications/" + this.jobId)).andExpect(status().isNotFound());
+		this.mockMvc.perform(delete("/users/me/applications/999999").with(LoggedInMockMvcConfiguration.as(this.userId)))
+			.andExpect(status().isNotFound());
+		this.mockMvc
+			.perform(delete("/users/me/applications/" + this.jobId).with(LoggedInMockMvcConfiguration.as(999999)))
+			.andExpect(status().isNotFound());
 	}
 
 	@Test
 	void deletingTwiceReturnsNotFoundTheSecondTime() throws Exception {
 		save(this.userId, this.jobId, "SAVED", null);
 
-		this.mockMvc.perform(delete("/users/" + this.userId + "/applications/" + this.jobId))
+		this.mockMvc
+			.perform(delete("/users/me/applications/" + this.jobId).with(LoggedInMockMvcConfiguration.as(this.userId)))
 			.andExpect(status().isNoContent());
-		this.mockMvc.perform(delete("/users/" + this.userId + "/applications/" + this.jobId))
+		this.mockMvc
+			.perform(delete("/users/me/applications/" + this.jobId).with(LoggedInMockMvcConfiguration.as(this.userId)))
 			.andExpect(status().isNotFound());
 	}
 
@@ -306,13 +327,16 @@ class JobApplicationControllerTests {
 	void blocksDeletingAUserThatHasApplicationsAndAllowsItAfterTheyAreRemoved() throws Exception {
 		save(this.userId, this.jobId, "SAVED", null);
 
-		this.mockMvc.perform(delete("/users/" + this.userId)).andExpect(status().isConflict());
+		this.mockMvc.perform(delete("/users/me").with(LoggedInMockMvcConfiguration.as(this.userId)))
+			.andExpect(status().isConflict());
 		assertThat(this.userRepository.existsById(this.userId)).isTrue();
 		assertThat(this.repository.count()).isEqualTo(1);
 
-		this.mockMvc.perform(delete("/users/" + this.userId + "/applications/" + this.jobId))
+		this.mockMvc
+			.perform(delete("/users/me/applications/" + this.jobId).with(LoggedInMockMvcConfiguration.as(this.userId)))
 			.andExpect(status().isNoContent());
-		this.mockMvc.perform(delete("/users/" + this.userId)).andExpect(status().isNoContent());
+		this.mockMvc.perform(delete("/users/me").with(LoggedInMockMvcConfiguration.as(this.userId)))
+			.andExpect(status().isNoContent());
 	}
 
 	@Test
@@ -320,25 +344,23 @@ class JobApplicationControllerTests {
 		long otherUser = createUser("Ana");
 		save(this.userId, this.jobId, "SAVED", null);
 
-		this.mockMvc.perform(delete("/users/" + otherUser)).andExpect(status().isNoContent());
+		this.mockMvc.perform(delete("/users/me").with(LoggedInMockMvcConfiguration.as(otherUser)))
+			.andExpect(status().isNoContent());
 	}
 
 	@Test
 	void documentsTheApplicationApisInTheSwagger() throws Exception {
 		this.mockMvc.perform(get("/v3/api-docs"))
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.paths['/users/{userId}/applications'].get.tags[0]").value("Applications"))
-			.andExpect(jsonPath("$.paths['/users/{userId}/applications'].get.summary").value("List applications"))
-			.andExpect(jsonPath("$.paths['/users/{userId}/applications'].get.responses['400']").exists())
-			.andExpect(jsonPath("$.paths['/users/{userId}/applications'].get.responses['404']").exists())
-			.andExpect(
-					jsonPath("$.paths['/users/{userId}/applications/{jobId}'].put.summary").value("Save application"))
-			.andExpect(jsonPath("$.paths['/users/{userId}/applications/{jobId}'].put.responses['400']").exists())
-			.andExpect(jsonPath("$.paths['/users/{userId}/applications/{jobId}'].put.responses['404']").exists())
-			.andExpect(jsonPath("$.paths['/users/{userId}/applications/{jobId}'].delete.summary")
-				.value("Delete application"))
-			.andExpect(jsonPath("$.paths['/users/{userId}/applications/{jobId}'].delete.responses['204']").exists())
-			.andExpect(jsonPath("$.paths['/users/{id}'].delete.responses['409']").exists());
+			.andExpect(jsonPath("$.paths['/users/me/applications'].get.tags[0]").value("Applications"))
+			.andExpect(jsonPath("$.paths['/users/me/applications'].get.summary").value("List applications"))
+			.andExpect(jsonPath("$.paths['/users/me/applications'].get.responses['400']").exists())
+			.andExpect(jsonPath("$.paths['/users/me/applications/{jobId}'].put.summary").value("Save application"))
+			.andExpect(jsonPath("$.paths['/users/me/applications/{jobId}'].put.responses['400']").exists())
+			.andExpect(jsonPath("$.paths['/users/me/applications/{jobId}'].put.responses['404']").exists())
+			.andExpect(jsonPath("$.paths['/users/me/applications/{jobId}'].delete.summary").value("Delete application"))
+			.andExpect(jsonPath("$.paths['/users/me/applications/{jobId}'].delete.responses['204']").exists())
+			.andExpect(jsonPath("$.paths['/users/me'].delete.responses['409']").exists());
 	}
 
 	private ResultActions save(long userId, long jobId, String status, String notes) throws Exception {
@@ -348,19 +370,13 @@ class JobApplicationControllerTests {
 	}
 
 	private ResultActions putBody(long userId, long jobId, String body) throws Exception {
-		return this.mockMvc
-			.perform(put("/users/" + userId + "/applications/" + jobId).contentType(MediaType.APPLICATION_JSON)
-				.content(body));
+		return this.mockMvc.perform(put("/users/me/applications/" + jobId).with(LoggedInMockMvcConfiguration.as(userId))
+			.contentType(MediaType.APPLICATION_JSON)
+			.content(body));
 	}
 
-	private long createUser(String name) throws Exception {
-		String body = this.mockMvc
-			.perform(post("/users").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"" + name + "\"}"))
-			.andExpect(status().isCreated())
-			.andReturn()
-			.getResponse()
-			.getContentAsString();
-		return ((Number) JsonPath.read(body, "$.id")).longValue();
+	private long createUser(String name) {
+		return this.userRepository.save(new User(name)).getId();
 	}
 
 	private long createJob(String externalId, String title, String company) {

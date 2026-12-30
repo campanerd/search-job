@@ -15,7 +15,6 @@ post {
 
 body:json {
   {
-    "userId": 1,
     "name": "Java Backend Junior",
     "level": "JUNIOR",
     "area": "BACKEND",
@@ -41,9 +40,9 @@ tests {
 }
 
 docs {
-  The profile belongs to the user sent in the body (userId). The intent text (what the user is looking for, free text) is optional:
+  The profile belongs to the logged-in user. The intent text (what the user is looking for, free text) is optional:
   up to 4000 characters, trimmed, and a blank text is stored as null.
-  Errors: 400 for missing userId, blank name, invalid value, negative minimum salary or intent longer than 4000 characters; 404 if the user does not exist; 409 if the user already has a profile with this name.
+  Errors: 400 for blank name, invalid value, negative minimum salary or intent longer than 4000 characters; 409 if the user already has a profile with this name.
 }
 
 example {
@@ -56,7 +55,6 @@ example {
     mode: json
     body:json: {
       {
-        "userId": 0,
         "name": "",
         "level": "INTERN",
         "area": "QA",
@@ -105,7 +103,7 @@ example {
 
 example {
   name: 400 Response
-  description: Missing userId, blank name, invalid value or negative minimum salary
+  description: Blank name, invalid value or negative minimum salary
   
   request: {
     url: {{baseUrl}}/profiles
@@ -113,7 +111,6 @@ example {
     mode: json
     body:json: {
       {
-        "userId": 0,
         "name": "",
         "level": "INTERN",
         "area": "QA",
@@ -161,63 +158,6 @@ example {
 }
 
 example {
-  name: 404 Response
-  description: User not found
-  
-  request: {
-    url: {{baseUrl}}/profiles
-    method: POST
-    mode: json
-    body:json: {
-      {
-        "userId": 0,
-        "name": "",
-        "level": "INTERN",
-        "area": "QA",
-        "workMode": "REMOTE",
-        "contractType": "CLT",
-        "city": "",
-        "state": "",
-        "minSalary": 0,
-        "intent": ""
-      }
-    }
-  }
-  
-  response: {
-    headers: {
-      Content-Type: */*
-    }
-  
-    status: {
-      code: 404
-      text: Not Found
-    }
-  
-    body: {
-      type: text
-      content: '''
-        {
-          "id": 0,
-          "userId": 0,
-          "name": "",
-          "level": "INTERN",
-          "area": "QA",
-          "workMode": "REMOTE",
-          "contractType": "CLT",
-          "city": "",
-          "state": "",
-          "minSalary": 0,
-          "intent": "",
-          "createdAt": "",
-          "updatedAt": ""
-        }
-      '''
-    }
-  }
-}
-
-example {
   name: 409 Response
   description: The user already has a profile with this name (case-insensitive)
   
@@ -227,7 +167,6 @@ example {
     mode: json
     body:json: {
       {
-        "userId": 0,
         "name": "",
         "level": "INTERN",
         "area": "QA",

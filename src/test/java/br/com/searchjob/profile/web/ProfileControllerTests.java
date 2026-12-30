@@ -1,6 +1,8 @@
 package br.com.searchjob.profile.web;
 
 import br.com.searchjob.profile.repository.ProfileRepository;
+import br.com.searchjob.support.LoggedInMockMvcConfiguration;
+import br.com.searchjob.user.model.User;
 import br.com.searchjob.user.repository.UserRepository;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,11 +40,12 @@ class ProfileControllerTests {
 		this.repository.deleteAll();
 		this.userRepository.deleteAll();
 		this.userId = createUser("Davi");
+		LoggedInMockMvcConfiguration.loginAs(this.userId);
 	}
 
 	@Test
 	void createsProfileWithFiltersAndTrimsText() throws Exception {
-		String body = "{\"userId\":" + this.userId + ",\"name\":\"  Davi Java  \",\"level\":\"JUNIOR\","
+		String body = "{\"name\":\"  Davi Java  \",\"level\":\"JUNIOR\","
 				+ "\"area\":\"BACKEND\",\"workMode\":\"REMOTE\",\"contractType\":\"CLT\","
 				+ "\"city\":\"  Sao Paulo  \",\"state\":\"SP\",\"minSalary\":5000}";
 
@@ -78,7 +81,7 @@ class ProfileControllerTests {
 
 	@Test
 	void turnsBlankCityIntoNull() throws Exception {
-		String body = "{\"userId\":" + this.userId + ",\"name\":\"Ana\",\"city\":\"   \"}";
+		String body = "{\"name\":\"Ana\",\"city\":\"   \"}";
 
 		this.mockMvc.perform(post("/profiles").contentType(MediaType.APPLICATION_JSON).content(body))
 			.andExpect(status().isCreated())
@@ -88,12 +91,9 @@ class ProfileControllerTests {
 	@Test
 	void rejectsInvalidBodyOnCreate() throws Exception {
 		String tooLong = "a".repeat(101);
-		String[] bodies = { "{\"userId\":" + this.userId + ",\"name\":\"   \"}", "{\"userId\":" + this.userId + "}",
-				"{\"name\":\"Ana\"}", "{}", "{\"userId\":" + this.userId + ",\"name\":\"" + tooLong + "\"}",
-				"{\"userId\":" + this.userId + ",\"name\":\"Ana\",\"city\":\"" + tooLong + "\"}",
-				"{\"userId\":" + this.userId + ",\"name\":\"Ana\",\"minSalary\":-1}",
-				"{\"userId\":" + this.userId + ",\"name\":\"Ana\",\"level\":\"BOSS\"}",
-				"{\"userId\":" + this.userId + ",\"name\":\"Ana\",\"workMode\":\"remote\"}" };
+		String[] bodies = { "{\"name\":\"   \"}", "{}", "{\"name\":\"" + tooLong + "\"}",
+				"{\"name\":\"Ana\",\"city\":\"" + tooLong + "\"}", "{\"name\":\"Ana\",\"minSalary\":-1}",
+				"{\"name\":\"Ana\",\"level\":\"BOSS\"}", "{\"name\":\"Ana\",\"workMode\":\"remote\"}" };
 		for (String body : bodies) {
 			this.mockMvc.perform(post("/profiles").contentType(MediaType.APPLICATION_JSON).content(body))
 				.andExpect(status().isBadRequest());
@@ -101,11 +101,22 @@ class ProfileControllerTests {
 	}
 
 	@Test
-	void rejectsUnknownUserOnCreate() throws Exception {
+	void rejectsATokenOfAUserThatNoLongerExists() throws Exception {
+		LoggedInMockMvcConfiguration.loginAs(999999);
+
+		this.mockMvc.perform(post("/profiles").contentType(MediaType.APPLICATION_JSON).content(body("Ana")))
+			.andExpect(status().isNotFound());
+	}
+
+	@Test
+	void ignoresAUserIdInTheBodyAndUsesTheLoggedInUser() throws Exception {
+		long otherUser = createUser("Ana");
+
 		this.mockMvc
 			.perform(post("/profiles").contentType(MediaType.APPLICATION_JSON)
-				.content("{\"userId\":999999,\"name\":\"Ana\"}"))
-			.andExpect(status().isNotFound());
+				.content("{\"userId\":" + otherUser + ",\"name\":\"Java\"}"))
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.userId").value(this.userId));
 	}
 
 	@Test
@@ -122,9 +133,9 @@ class ProfileControllerTests {
 	void allowsTheSameNameForDifferentUsers() throws Exception {
 		createProfile("Java Backend");
 		long otherUser = createUser("Ana");
+		LoggedInMockMvcConfiguration.loginAs(otherUser);
 
-		this.mockMvc
-			.perform(post("/profiles").contentType(MediaType.APPLICATION_JSON).content(body(otherUser, "Java Backend")))
+		this.mockMvc.perform(post("/profiles").contentType(MediaType.APPLICATION_JSON).content(body("Java Backend")))
 			.andExpect(status().isCreated())
 			.andExpect(jsonPath("$.userId").value(otherUser));
 	}
@@ -145,9 +156,9 @@ class ProfileControllerTests {
 		createProfile("Ana");
 		createProfile("Bia");
 		long otherUser = createUser("Carlos");
-		createProfile(otherUser, "Carlos Java");
+		createProfileAs(otherUser, "Carlos Java");
 
-		this.mockMvc.perform(get("/profiles").param("userId", String.valueOf(this.userId)))
+		this.mockMvc.perform(get("/profiles"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.length()").value(2))
 			.andExpect(jsonPath("$[0].name").value("Ana"))
@@ -156,26 +167,25 @@ class ProfileControllerTests {
 
 	@Test
 	void listsNothingWhenTheUserHasNoProfiles() throws Exception {
-		this.mockMvc.perform(get("/profiles").param("userId", String.valueOf(this.userId)))
+		this.mockMvc.perform(get("/profiles")).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+	}
+
+	@Test
+	void ignoresAUserIdInTheQueryAndListsTheLoggedInUsersProfiles() throws Exception {
+		createProfile("Ana");
+		long otherUser = createUser("Carlos");
+		createProfileAs(otherUser, "Carlos Java");
+
+		this.mockMvc.perform(get("/profiles").param("userId", String.valueOf(otherUser)))
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.length()").value(0));
-	}
-
-	@Test
-	void requiresUserIdToList() throws Exception {
-		this.mockMvc.perform(get("/profiles")).andExpect(status().isBadRequest());
-	}
-
-	@Test
-	void returnsNotFoundWhenListingForUnknownUser() throws Exception {
-		this.mockMvc.perform(get("/profiles").param("userId", "999999")).andExpect(status().isNotFound());
+			.andExpect(jsonPath("$.length()").value(1))
+			.andExpect(jsonPath("$[0].name").value("Ana"));
 	}
 
 	@Test
 	void updatesNameAndFilters() throws Exception {
 		long id = createProfile("Ana");
-		String body = "{\"userId\":" + this.userId + ",\"name\":\"  Ana Lima  \",\"level\":\"SENIOR\","
-				+ "\"area\":\"DATA\",\"minSalary\":9000}";
+		String body = "{\"name\":\"  Ana Lima  \",\"level\":\"SENIOR\"," + "\"area\":\"DATA\",\"minSalary\":9000}";
 
 		this.mockMvc.perform(put("/profiles/" + id).contentType(MediaType.APPLICATION_JSON).content(body))
 			.andExpect(status().isOk())
@@ -193,7 +203,7 @@ class ProfileControllerTests {
 
 	@Test
 	void updateReplacesTheFiltersNotSent() throws Exception {
-		String create = "{\"userId\":" + this.userId + ",\"name\":\"Ana\",\"level\":\"JUNIOR\",\"city\":\"Recife\"}";
+		String create = "{\"name\":\"Ana\",\"level\":\"JUNIOR\",\"city\":\"Recife\"}";
 		String created = this.mockMvc.perform(post("/profiles").contentType(MediaType.APPLICATION_JSON).content(create))
 			.andExpect(status().isCreated())
 			.andReturn()
@@ -226,13 +236,20 @@ class ProfileControllerTests {
 	}
 
 	@Test
-	void rejectsChangingTheUserOnUpdate() throws Exception {
-		long id = createProfile("Ana");
+	void anotherUsersProfileIsNotFoundToReadUpdateAndDelete() throws Exception {
 		long otherUser = createUser("Bia");
+		long id = createProfileAs(otherUser, "Bia Java");
 
-		this.mockMvc
-			.perform(put("/profiles/" + id).contentType(MediaType.APPLICATION_JSON).content(body(otherUser, "Ana")))
-			.andExpect(status().isBadRequest());
+		this.mockMvc.perform(get("/profiles/" + id)).andExpect(status().isNotFound());
+		this.mockMvc.perform(put("/profiles/" + id).contentType(MediaType.APPLICATION_JSON).content(body("Hacked")))
+			.andExpect(status().isNotFound());
+		this.mockMvc.perform(delete("/profiles/" + id)).andExpect(status().isNotFound());
+
+		// the owner still has it, unchanged
+		LoggedInMockMvcConfiguration.loginAs(otherUser);
+		this.mockMvc.perform(get("/profiles/" + id))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.name").value("Bia Java"));
 	}
 
 	@Test
@@ -263,17 +280,20 @@ class ProfileControllerTests {
 	void blocksDeletingUserThatHasProfiles() throws Exception {
 		long profileId = createProfile("Ana");
 
-		this.mockMvc.perform(delete("/users/" + this.userId)).andExpect(status().isConflict());
-		this.mockMvc.perform(get("/users/" + this.userId)).andExpect(status().isOk());
+		this.mockMvc.perform(delete("/users/me").with(LoggedInMockMvcConfiguration.as(this.userId)))
+			.andExpect(status().isConflict());
+		this.mockMvc.perform(get("/users/me").with(LoggedInMockMvcConfiguration.as(this.userId)))
+			.andExpect(status().isOk());
 
 		this.mockMvc.perform(delete("/profiles/" + profileId)).andExpect(status().isNoContent());
-		this.mockMvc.perform(delete("/users/" + this.userId)).andExpect(status().isNoContent());
+		this.mockMvc.perform(delete("/users/me").with(LoggedInMockMvcConfiguration.as(this.userId)))
+			.andExpect(status().isNoContent());
 	}
 
 	// intent: texto livre opcional (o que o usuário procura), até 4000 caracteres
 	@Test
 	void createsProfileWithIntentAndTrimsIt() throws Exception {
-		String body = "{\"userId\":" + this.userId + ",\"name\":\"Ana\",\"intent\":\"  Vaga de Java remota  \"}";
+		String body = "{\"name\":\"Ana\",\"intent\":\"  Vaga de Java remota  \"}";
 
 		this.mockMvc.perform(post("/profiles").contentType(MediaType.APPLICATION_JSON).content(body))
 			.andExpect(status().isCreated())
@@ -287,13 +307,12 @@ class ProfileControllerTests {
 		this.mockMvc.perform(get("/profiles/" + id))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.intent").isEmpty());
-		this.mockMvc.perform(get("/profiles").param("userId", String.valueOf(this.userId)))
-			.andExpect(jsonPath("$[0].intent").isEmpty());
+		this.mockMvc.perform(get("/profiles")).andExpect(jsonPath("$[0].intent").isEmpty());
 	}
 
 	@Test
 	void turnsBlankIntentIntoNullOnCreate() throws Exception {
-		String body = "{\"userId\":" + this.userId + ",\"name\":\"Ana\",\"intent\":\"   \"}";
+		String body = "{\"name\":\"Ana\",\"intent\":\"   \"}";
 
 		this.mockMvc.perform(post("/profiles").contentType(MediaType.APPLICATION_JSON).content(body))
 			.andExpect(status().isCreated())
@@ -303,7 +322,7 @@ class ProfileControllerTests {
 	@Test
 	void updatesIntentAndKeepsItWhenTheUpdateDoesNotSendIt() throws Exception {
 		long id = createProfile("Ana");
-		String withIntent = "{\"userId\":" + this.userId + ",\"name\":\"Ana\",\"intent\":\"Backend junior\"}";
+		String withIntent = "{\"name\":\"Ana\",\"intent\":\"Backend junior\"}";
 
 		this.mockMvc.perform(put("/profiles/" + id).contentType(MediaType.APPLICATION_JSON).content(withIntent))
 			.andExpect(status().isOk())
@@ -321,12 +340,12 @@ class ProfileControllerTests {
 		long id = createProfile("Ana");
 		this.mockMvc
 			.perform(put("/profiles/" + id).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"userId\":" + this.userId + ",\"name\":\"Ana\",\"intent\":\"Algo\"}"))
+				.content("{\"name\":\"Ana\",\"intent\":\"Algo\"}"))
 			.andExpect(status().isOk());
 
 		this.mockMvc
 			.perform(put("/profiles/" + id).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"userId\":" + this.userId + ",\"name\":\"Ana\",\"intent\":\"\"}"))
+				.content("{\"name\":\"Ana\",\"intent\":\"\"}"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.intent").isEmpty());
 		this.mockMvc.perform(get("/profiles/" + id)).andExpect(jsonPath("$.intent").isEmpty());
@@ -335,8 +354,8 @@ class ProfileControllerTests {
 	@Test
 	void acceptsIntentWithExactlyTheLimitAndRejectsLonger() throws Exception {
 		long id = createProfile("Ana");
-		String atLimit = "{\"userId\":" + this.userId + ",\"name\":\"Ana\",\"intent\":\"" + "a".repeat(4000) + "\"}";
-		String tooLong = "{\"userId\":" + this.userId + ",\"name\":\"Bia\",\"intent\":\"" + "a".repeat(4001) + "\"}";
+		String atLimit = "{\"name\":\"Ana\",\"intent\":\"" + "a".repeat(4000) + "\"}";
+		String tooLong = "{\"name\":\"Bia\",\"intent\":\"" + "a".repeat(4001) + "\"}";
 
 		this.mockMvc.perform(put("/profiles/" + id).contentType(MediaType.APPLICATION_JSON).content(atLimit))
 			.andExpect(status().isOk());
@@ -347,35 +366,32 @@ class ProfileControllerTests {
 	}
 
 	private String body(String name) {
-		return body(this.userId, name);
+		return "{\"name\":\"" + name + "\"}";
 	}
 
-	private String body(long userId, String name) {
-		return "{\"userId\":" + userId + ",\"name\":\"" + name + "\"}";
-	}
-
-	private long createUser(String name) throws Exception {
-		String body = this.mockMvc
-			.perform(post("/users").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"" + name + "\"}"))
-			.andExpect(status().isCreated())
-			.andReturn()
-			.getResponse()
-			.getContentAsString();
-		return ((Number) JsonPath.read(body, "$.id")).longValue();
+	private long createUser(String name) {
+		return this.userRepository.save(new User(name)).getId();
 	}
 
 	private long createProfile(String name) throws Exception {
-		return createProfile(this.userId, name);
-	}
-
-	private long createProfile(long userId, String name) throws Exception {
 		String body = this.mockMvc
-			.perform(post("/profiles").contentType(MediaType.APPLICATION_JSON).content(body(userId, name)))
+			.perform(post("/profiles").contentType(MediaType.APPLICATION_JSON).content(body(name)))
 			.andExpect(status().isCreated())
 			.andReturn()
 			.getResponse()
 			.getContentAsString();
 		return ((Number) JsonPath.read(body, "$.id")).longValue();
+	}
+
+	/** Creates the profile as another user and goes back to the main one. */
+	private long createProfileAs(long otherUser, String name) throws Exception {
+		LoggedInMockMvcConfiguration.loginAs(otherUser);
+		try {
+			return createProfile(name);
+		}
+		finally {
+			LoggedInMockMvcConfiguration.loginAs(this.userId);
+		}
 	}
 
 }

@@ -1,0 +1,4 @@
+# Só o que o Dockerfile usa entra na imagem (assim o .env e os dados nunca entram)
+*
+!pom.xml
+!src/main

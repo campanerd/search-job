@@ -83,6 +83,8 @@ class FreehireConfigurationTests {
 
 	private HttpServer server;
 
+	private FreehireJobSource source;
+
 	@BeforeEach
 	void prepare() {
 		cleanTables();
@@ -93,6 +95,10 @@ class FreehireConfigurationTests {
 		if (this.server != null) {
 			this.server.stop(0);
 			this.server = null;
+		}
+		if (this.source != null) {
+			this.source.close();
+			this.source = null;
 		}
 		this.runRepository.deleteAll();
 		this.searchRepository.deleteAll();
@@ -176,8 +182,9 @@ class FreehireConfigurationTests {
 		FreehireProperties local = new FreehireProperties(
 				"http://127.0.0.1:" + this.server.getAddress().getPort() + "/api/v1", true, List.of("pt", "br"), 100, 3,
 				60, Duration.ZERO, 3, Duration.ofSeconds(30), Duration.ofMinutes(2), Duration.ofSeconds(5));
-		return new FreehireJobSource(local, this.clock, JsonMapper.builder().build(),
+		this.source = new FreehireJobSource(local, this.clock, JsonMapper.builder().build(),
 				() -> this.technologyRepository.findAll().stream().map(Technology::getName).toList());
+		return this.source;
 	}
 
 	private SyncRun runOn(FreehireJobSource source) {

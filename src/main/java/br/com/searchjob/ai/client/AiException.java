@@ -37,6 +37,12 @@ public class AiException extends RuntimeException {
 				+ " requisições à IA foi atingido. Tente novamente amanhã ou aumente ai.max-requests-per-day.");
 	}
 
+	/** 429: the user reached the daily limit of the USER role. */
+	public static AiException userQuotaExceeded(int limit) {
+		return new AiException(HttpStatus.TOO_MANY_REQUESTS,
+				"Você já usou a IA " + limit + " vezes hoje, que é o limite diário. Tente de novo amanhã.");
+	}
+
 	/** 429: the provider refused for too many requests. */
 	public static AiException providerRateLimited() {
 		return new AiException(HttpStatus.TOO_MANY_REQUESTS,
@@ -53,6 +59,11 @@ public class AiException extends RuntimeException {
 	public static AiException invalidResponse(String reason) {
 		return new AiException(HttpStatus.BAD_GATEWAY,
 				"A IA devolveu uma resposta que o sistema não conseguiu usar (" + reason + "). Tente novamente.");
+	}
+
+	/** 503: too many requests of this kind at the same time. */
+	public static AiException busy(String message) {
+		return new AiException(HttpStatus.SERVICE_UNAVAILABLE, message);
 	}
 
 	/** 422: the data needed for the feature is missing. */

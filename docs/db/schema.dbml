@@ -18,6 +18,12 @@ Enum requirement {
   AVOID
 }
 
+Enum user_role {
+  USER
+  DEV
+  ADMIN
+}
+
 Enum skill_level {
   STUDYING
   BASIC
@@ -75,7 +81,10 @@ Table app_user {
   name text [not null, note: 'unique, ignoring case (COLLATE NOCASE)']
   about text [note: 'optional; free text with extra knowledge and experience, up to 4000 characters']
   email varchar(254) [note: 'unique, ignoring case; null only for users created before login (they cannot log in)']
-  password_hash varchar(100) [note: 'BCrypt; never the password itself']
+  password_hash varchar(100) [note: 'BCrypt; never the password itself; null for who only logs in with Google']
+  google_subject varchar(255) [unique, note: 'id of the Google account; null until the first login with Google']
+  email_verified boolean [not null, default: false, note: 'the person proved to own the e-mail (Google, or the password reset link)']
+  role user_role [not null, default: 'USER', note: 'USER can use the app; DEV and ADMIN can also start the job search; changed by an ADMIN (the first one, by hand in the database)']
   created_at timestamp [not null]
   updated_at timestamp [not null]
 
@@ -222,6 +231,30 @@ Table application_answer {
 
   indexes {
     (user_id, job_id)
+  }
+}
+
+Table password_reset_token {
+  id bigint [pk, increment]
+  user_id integer [not null, ref: > app_user.id, note: 'deleted with the user']
+  token_hash varchar(64) [not null, unique, note: 'SHA-256; the token itself is only in the e-mail']
+  expires_at timestamp [not null]
+  created_at timestamp [not null]
+
+  indexes {
+    user_id
+  }
+
+  Note: 'link of "forgot my password"; the row is deleted when it is used'
+}
+
+Table ai_usage {
+  user_id integer [not null, ref: > app_user.id, note: 'deleted with the user']
+  usage_day date [not null]
+  requests integer [not null, note: 'times the user asked the AI that day; only the USER role is counted']
+
+  indexes {
+    (user_id, usage_day) [pk]
   }
 }
 

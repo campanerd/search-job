@@ -13,21 +13,8 @@ get {
   auth: inherit
 }
 
-params:query {
-  userId: 1
-}
-
 params:path {
   jobId: 999999
-}
-
-script:pre-request {
-  // bru run does not add the params:query block to the URL (the URL has no query string so that
-  // scripts/bruno-sync.mjs can match it), so the query string is added here, once
-  const url = req.getUrl();
-  if (url.indexOf("?") < 0) {
-    req.setUrl(url + "?userId=1");
-  }
 }
 
 assert {

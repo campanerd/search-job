@@ -15,6 +15,7 @@ import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
@@ -42,6 +43,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * Tests the client against a local HTTP server that answers with invented JSON. Nothing
  * here ever reaches the real API BR.
  */
+@Timeout(30)
 class ApiBrJobSourceTests {
 
 	private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-10T12:00:00Z"), ZoneOffset.UTC);
@@ -77,6 +79,8 @@ class ApiBrJobSourceTests {
 
 	private final List<Duration> sleeps = new ArrayList<>();
 
+	private final List<ApiBrJobSource> clients = new ArrayList<>();
+
 	@BeforeEach
 	void startServer() throws IOException {
 		this.server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
@@ -84,8 +88,15 @@ class ApiBrJobSourceTests {
 		this.server.start();
 	}
 
+	/** Every client of a test is closed at the end of it. */
+	private ApiBrJobSource closedAfterTheTest(ApiBrJobSource client) {
+		this.clients.add(client);
+		return client;
+	}
+
 	@AfterEach
 	void stopServer() {
+		this.clients.forEach(ApiBrJobSource::close);
 		this.server.stop(0);
 	}
 
@@ -142,7 +153,8 @@ class ApiBrJobSourceTests {
 	}
 
 	private ApiBrJobSource source(ApiBrProperties properties) {
-		return new ApiBrJobSource(properties, CLOCK, JsonMapper.builder().build(), this.sleeps::add);
+		return closedAfterTheTest(
+				new ApiBrJobSource(properties, CLOCK, JsonMapper.builder().build(), this.sleeps::add));
 	}
 
 	private ApiBrJobSource source() {
@@ -705,10 +717,11 @@ class ApiBrJobSourceTests {
 	@Test
 	void interruptionWhileWaitingThrowsAndKeepsTheThreadInterrupted() {
 		this.replies.add(new Reply(429, "", Map.of("Retry-After", "7")));
-		ApiBrJobSource source = new ApiBrJobSource(properties(true, 100, 10, Duration.ZERO, 3, Duration.ofSeconds(30),
-				Duration.ofMinutes(2), List.of(), List.of()), CLOCK, JsonMapper.builder().build(), (duration) -> {
+		ApiBrJobSource source = closedAfterTheTest(new ApiBrJobSource(properties(true, 100, 10, Duration.ZERO, 3,
+				Duration.ofSeconds(30), Duration.ofMinutes(2), List.of(), List.of()), CLOCK,
+				JsonMapper.builder().build(), (duration) -> {
 					throw new InterruptedException("test");
-				});
+				}));
 
 		try {
 			assertThatThrownBy(() -> source.fetchLatest(JobFilter.empty())).isInstanceOf(JobSourceException.class);
@@ -787,9 +800,9 @@ class ApiBrJobSourceTests {
 	}
 
 	private ApiBrJobSource sourceWithTable(java.util.function.Supplier<List<String>> names) {
-		return new ApiBrJobSource(properties(true, 100, 10, Duration.ZERO, 3, Duration.ofSeconds(30),
+		return closedAfterTheTest(new ApiBrJobSource(properties(true, 100, 10, Duration.ZERO, 3, Duration.ofSeconds(30),
 				Duration.ofMinutes(2), List.of(), List.of()), CLOCK, JsonMapper.builder().build(), this.sleeps::add,
-				names);
+				names));
 	}
 
 	@Test

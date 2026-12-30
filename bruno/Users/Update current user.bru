@@ -1,5 +1,5 @@
 meta {
-  name: Update user
+  name: Update current user
   type: http
   seq: 2
   tags: [
@@ -8,13 +8,9 @@ meta {
 }
 
 put {
-  url: {{baseUrl}}/users/:id
+  url: {{baseUrl}}/users/me
   body: json
   auth: inherit
-}
-
-params:path {
-  id: 1
 }
 
 body:json {
@@ -38,7 +34,7 @@ tests {
 
 docs {
   Replaces the name of the user. The about text is replaced only when it is sent: leaving it out keeps the current text and a blank text clears it (null).
-  Errors: 400 for blank name, name longer than 100 characters or about longer than 4000 characters; 404 if the user does not exist; 409 if another user already has the name.
+  Errors: 400 for blank name, name longer than 100 characters or about longer than 4000 characters; 404 if the token user no longer exists; 409 if another user already has the name.
 }
 
 example {
@@ -46,12 +42,9 @@ example {
   description: User updated
   
   request: {
-    url: {{baseUrl}}/users/:id
+    url: {{baseUrl}}/users/me
     method: PUT
     mode: json
-    params:path: {
-      id: 
-    }
   
     body:json: {
       {
@@ -78,6 +71,7 @@ example {
           "id": 0,
           "name": "",
           "about": "",
+          "role": "",
           "createdAt": "",
           "updatedAt": ""
         }
@@ -91,12 +85,9 @@ example {
   description: Blank name or longer than 100 characters
   
   request: {
-    url: {{baseUrl}}/users/:id
+    url: {{baseUrl}}/users/me
     method: PUT
     mode: json
-    params:path: {
-      id: 
-    }
   
     body:json: {
       {
@@ -123,6 +114,7 @@ example {
           "id": 0,
           "name": "",
           "about": "",
+          "role": "",
           "createdAt": "",
           "updatedAt": ""
         }
@@ -133,15 +125,12 @@ example {
 
 example {
   name: 404 Response
-  description: User not found
+  description: The user of the token no longer exists
   
   request: {
-    url: {{baseUrl}}/users/:id
+    url: {{baseUrl}}/users/me
     method: PUT
     mode: json
-    params:path: {
-      id: 
-    }
   
     body:json: {
       {
@@ -168,6 +157,7 @@ example {
           "id": 0,
           "name": "",
           "about": "",
+          "role": "",
           "createdAt": "",
           "updatedAt": ""
         }
@@ -181,12 +171,9 @@ example {
   description: Another user already has this name (case-insensitive)
   
   request: {
-    url: {{baseUrl}}/users/:id
+    url: {{baseUrl}}/users/me
     method: PUT
     mode: json
-    params:path: {
-      id: 
-    }
   
     body:json: {
       {
@@ -213,6 +200,7 @@ example {
           "id": 0,
           "name": "",
           "about": "",
+          "role": "",
           "createdAt": "",
           "updatedAt": ""
         }

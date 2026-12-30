@@ -1,0 +1,64 @@
+# O rumo inteiro num servidor: banco, back, front e HTTPS. O passo a passo está em docs/HOSPEDAGEM.md.
+#   docker compose -f docker-compose.prod.yml --profile https up -d --build
+# Sem "--profile https", o front fica só em http://localhost:8080 (bom para testar).
+name: rumo
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: searchjob
+      POSTGRES_USER: searchjob
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?preencha no .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U searchjob -d searchjob"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  back:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/searchjob
+      SPRING_DATASOURCE_USERNAME: searchjob
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
+      # O banco está na rede interna do compose, que não sai do servidor; em outro lugar, o perfil prod exige TLS
+      SPRING_DATASOURCE_HIKARI_DATASOURCEPROPERTIES_SSLMODE: disable
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+
+  front:
+    build: ${FRONT_DIR:-../search-job-web}
+    restart: unless-stopped
+    depends_on: [back]
+    environment:
+      BACKEND_URL: http://back:8765
+    ports:
+      - "127.0.0.1:8080:8080"
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+
+  # Recebe a internet, tira e renova o certificado HTTPS sozinho e repassa para o front
+  https:
+    image: caddy:2-alpine
+    profiles: [https]
+    restart: unless-stopped
+    depends_on: [front]
+    command: caddy reverse-proxy --from ${DOMAIN:-localhost} --to front:8080
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy:/data
+
+volumes:
+  pgdata:
+  caddy:

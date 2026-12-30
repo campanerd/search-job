@@ -9,6 +9,7 @@ import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.slf4j.LoggerFactory;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -35,6 +36,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * Tests the HTTP client against a local server that answers with invented JSON. Nothing
  * here ever reaches a real provider; the key is a made-up text.
  */
+@Timeout(30)
 class OpenAiCompatibleClientTests {
 
 	private static final String KEY = "sk-test-SECRET-123";
@@ -59,6 +61,8 @@ class OpenAiCompatibleClientTests {
 
 	private Logger clientLogger;
 
+	private final List<OpenAiCompatibleClient> clients = new ArrayList<>();
+
 	@BeforeEach
 	void startServer() throws IOException {
 		this.server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
@@ -71,8 +75,15 @@ class OpenAiCompatibleClientTests {
 		this.clientLogger.addAppender(this.logs);
 	}
 
+	/** Every client of a test is closed at the end of it. */
+	private OpenAiCompatibleClient closedAfterTheTest(OpenAiCompatibleClient client) {
+		this.clients.add(client);
+		return client;
+	}
+
 	@AfterEach
 	void stopServer() {
+		this.clients.forEach(OpenAiCompatibleClient::close);
 		this.server.stop(0);
 		this.clientLogger.detachAppender(this.logs);
 	}
@@ -142,7 +153,8 @@ class OpenAiCompatibleClientTests {
 	}
 
 	private OpenAiCompatibleClient client(AiProperties properties) {
-		return new OpenAiCompatibleClient(properties, JsonMapper.builder().build(), this.sleeps::add);
+		return closedAfterTheTest(
+				new OpenAiCompatibleClient(properties, JsonMapper.builder().build(), this.sleeps::add));
 	}
 
 	@Test

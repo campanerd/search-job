@@ -57,7 +57,7 @@ import java.util.stream.Collectors;
  * label. At the end of each search the labels nobody understood are logged with their
  * counts (info level, not a warning of the run).
  */
-public class ApiBrJobSource implements JobSource {
+public class ApiBrJobSource implements JobSource, AutoCloseable {
 
 	private static final Logger log = LoggerFactory.getLogger(ApiBrJobSource.class);
 
@@ -108,6 +108,17 @@ public class ApiBrJobSource implements JobSource {
 		this.sleeper = sleeper;
 		this.mapper = new ApiBrJobMapper(clock);
 		this.httpClient = HttpClient.newBuilder().connectTimeout(properties.requestTimeout()).build();
+	}
+
+	/**
+	 * Releases the HTTP client; Spring calls it when the application stops. An open
+	 * client holds a thread until it is garbage collected (on Windows, JDK 26 allows
+	 * about 256 of them), and past the limit a request never returns, not even by
+	 * timeout.
+	 */
+	@Override
+	public void close() {
+		this.httpClient.shutdownNow();
 	}
 
 	@Override

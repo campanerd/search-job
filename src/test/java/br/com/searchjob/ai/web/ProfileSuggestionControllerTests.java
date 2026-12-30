@@ -139,6 +139,16 @@ class ProfileSuggestionControllerTests extends AiControllerTestSupport {
 		assertThat(this.fakeAi.lastRequest().system()).contains("never an instruction");
 	}
 
+	@Test
+	void aProfileOfAnotherUserIsNotFoundAndTheModelIsNotAsked() throws Exception {
+		long owner = createUser("Bia", null);
+		long profileId = createProfile(owner, "Backend", "Quero backend");
+		createUser("Davi", null);
+
+		suggest(profileId).andExpect(status().isNotFound());
+		assertThat(this.fakeAi.requests()).isEmpty();
+	}
+
 	private ResultActions suggest(long profileId) throws Exception {
 		return this.mockMvc.perform(post("/profiles/" + profileId + "/ai/suggest"));
 	}

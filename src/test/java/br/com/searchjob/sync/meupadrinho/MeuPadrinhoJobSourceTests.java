@@ -15,6 +15,7 @@ import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import tools.jackson.databind.json.JsonMapper;
@@ -44,6 +45,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * Tests the client against a local HTTP server that answers with invented JSON. Nothing
  * here ever reaches the real Meu Padrinho.
  */
+@Timeout(30)
 class MeuPadrinhoJobSourceTests {
 
 	private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-11-10T12:00:00Z"), ZoneOffset.UTC);
@@ -85,6 +87,8 @@ class MeuPadrinhoJobSourceTests {
 
 	private final List<Duration> sleeps = new ArrayList<>();
 
+	private final List<MeuPadrinhoJobSource> clients = new ArrayList<>();
+
 	@BeforeEach
 	void startServer() throws IOException {
 		this.server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
@@ -92,8 +96,15 @@ class MeuPadrinhoJobSourceTests {
 		this.server.start();
 	}
 
+	/** Every client of a test is closed at the end of it. */
+	private MeuPadrinhoJobSource closedAfterTheTest(MeuPadrinhoJobSource client) {
+		this.clients.add(client);
+		return client;
+	}
+
 	@AfterEach
 	void stopServer() {
+		this.clients.forEach(MeuPadrinhoJobSource::close);
 		this.server.stop(0);
 	}
 
@@ -151,7 +162,8 @@ class MeuPadrinhoJobSourceTests {
 	}
 
 	private MeuPadrinhoJobSource source(MeuPadrinhoProperties properties) {
-		return new MeuPadrinhoJobSource(properties, CLOCK, JsonMapper.builder().build(), this.sleeps::add);
+		return closedAfterTheTest(
+				new MeuPadrinhoJobSource(properties, CLOCK, JsonMapper.builder().build(), this.sleeps::add));
 	}
 
 	private MeuPadrinhoJobSource source(Duration minInterval, int maxRetries, Duration backoff) {
@@ -482,10 +494,10 @@ class MeuPadrinhoJobSourceTests {
 		this.replies.add(new Reply(429, "", Map.of("Retry-After", "7")));
 		MeuPadrinhoProperties properties = properties(baseUrl(), true, Duration.ZERO, 3, Duration.ofSeconds(30),
 				Duration.ofMinutes(2));
-		MeuPadrinhoJobSource source = new MeuPadrinhoJobSource(properties, CLOCK, JsonMapper.builder().build(),
-				(duration) -> {
+		MeuPadrinhoJobSource source = closedAfterTheTest(
+				new MeuPadrinhoJobSource(properties, CLOCK, JsonMapper.builder().build(), (duration) -> {
 					throw new InterruptedException("test");
-				});
+				}));
 
 		try {
 			assertThatThrownBy(() -> source.fetchLatest(JobFilter.empty())).isInstanceOf(JobSourceException.class);

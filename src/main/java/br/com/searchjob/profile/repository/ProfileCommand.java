@@ -22,26 +22,23 @@ public class ProfileCommand {
 	private final ProfileTechnologyRepository technologyRepository;
 
 	@Transactional
-	public Profile createProfile(ProfileRequest request) {
-		this.userQuery.getUser(request.userId());
+	public Profile createProfile(Long userId, ProfileRequest request) {
+		this.userQuery.getUser(userId);
 		String name = request.name().trim();
-		if (this.repository.existsByUserIdAndNameIgnoreCase(request.userId(), name)) {
+		if (this.repository.existsByUserIdAndNameIgnoreCase(userId, name)) {
 			throw nameAlreadyExists(name);
 		}
-		Profile profile = new Profile(request.userId(), name, request.level(), request.area(), request.workMode(),
+		Profile profile = new Profile(userId, name, request.level(), request.area(), request.workMode(),
 				request.contractType(), trimToNull(request.city()), trimToNull(request.state()), request.minSalary());
 		profile.changeIntent(trimToNull(request.intent()));
 		return this.repository.save(profile);
 	}
 
 	@Transactional
-	public Profile updateProfile(Long id, ProfileRequest request) {
-		Profile profile = this.query.getProfile(id);
-		if (!profile.getUserId().equals(request.userId())) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A profile cannot change its user");
-		}
+	public Profile updateProfile(Long userId, Long id, ProfileRequest request) {
+		Profile profile = this.query.getProfile(userId, id);
 		String name = request.name().trim();
-		if (this.repository.existsByUserIdAndNameIgnoreCaseAndIdNot(request.userId(), name, id)) {
+		if (this.repository.existsByUserIdAndNameIgnoreCaseAndIdNot(userId, name, id)) {
 			throw nameAlreadyExists(name);
 		}
 		profile.update(name, request.level(), request.area(), request.workMode(), request.contractType(),
@@ -54,8 +51,8 @@ public class ProfileCommand {
 	}
 
 	@Transactional
-	public void deleteProfile(Long id) {
-		Profile profile = this.query.getProfile(id);
+	public void deleteProfile(Long userId, Long id) {
+		Profile profile = this.query.getProfile(userId, id);
 		this.technologyRepository.deleteByProfileId(id);
 		this.repository.delete(profile);
 	}

@@ -1,5 +1,5 @@
 meta {
-  name: Get user by id
+  name: Get current user
   type: http
   seq: 1
   tags: [
@@ -8,13 +8,9 @@ meta {
 }
 
 get {
-  url: {{baseUrl}}/users/:id
+  url: {{baseUrl}}/users/me
   body: none
   auth: inherit
-}
-
-params:path {
-  id: 
 }
 
 example {
@@ -22,12 +18,9 @@ example {
   description: User found
   
   request: {
-    url: {{baseUrl}}/users/:id
+    url: {{baseUrl}}/users/me
     method: GET
     mode: none
-    params:path: {
-      id: 
-    }
   }
   
   response: {
@@ -47,6 +40,7 @@ example {
           "id": 0,
           "name": "",
           "about": "",
+          "role": "",
           "createdAt": "",
           "updatedAt": ""
         }
@@ -57,15 +51,12 @@ example {
 
 example {
   name: 404 Response
-  description: User not found
+  description: The user of the token no longer exists
   
   request: {
-    url: {{baseUrl}}/users/:id
+    url: {{baseUrl}}/users/me
     method: GET
     mode: none
-    params:path: {
-      id: 
-    }
   }
   
   response: {
@@ -85,6 +76,7 @@ example {
           "id": 0,
           "name": "",
           "about": "",
+          "role": "",
           "createdAt": "",
           "updatedAt": ""
         }

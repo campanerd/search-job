@@ -21,6 +21,7 @@ import br.com.searchjob.user.model.User;
 import br.com.searchjob.user.model.UserSkill;
 import br.com.searchjob.user.repository.UserRepository;
 import br.com.searchjob.user.repository.UserSkillRepository;
+import br.com.searchjob.support.LoggedInMockMvcConfiguration;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -91,7 +92,10 @@ abstract class AiControllerTestSupport {
 	protected long createUser(String name, String about) {
 		User user = new User(name);
 		user.changeAbout(about);
-		return this.userRepository.save(user).getId();
+		long id = this.userRepository.save(user).getId();
+		// the requests of the test go as the user it just created
+		LoggedInMockMvcConfiguration.loginAs(id);
+		return id;
 	}
 
 	protected long createJob(String externalId, String title, String description, String... technologies) {

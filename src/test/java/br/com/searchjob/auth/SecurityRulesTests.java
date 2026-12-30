@@ -33,8 +33,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Attacks on the API: no token, forged tokens, starting a sync without the service token,
- * other sites calling the API and SQL in the parameters.
+ * Attacks on the API: no token, forged tokens, starting a sync without the service token
+ * or the DEV role, other sites calling the API and SQL in the parameters.
  */
 @SpringBootTest(properties = "auth.sync-token=" + SecurityRulesTests.SYNC_TOKEN)
 class SecurityRulesTests {
@@ -56,8 +56,8 @@ class SecurityRulesTests {
 
 	@Test
 	void everyFeatureNeedsALogin() throws Exception {
-		for (String path : new String[] { "/users", "/users/1", "/profiles?userId=1", "/jobs", "/technologies",
-				"/sync/runs", "/auth/me", "/users/1/skills" }) {
+		for (String path : new String[] { "/users/me", "/profiles", "/jobs", "/technologies", "/sync/runs", "/auth/me",
+				"/users/me/skills", "/users/me/applications" }) {
 			this.mockMvc.perform(get(path))
 				.andExpect(status().isUnauthorized())
 				.andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, containsString("Bearer")));
@@ -107,7 +107,7 @@ class SecurityRulesTests {
 	}
 
 	@Test
-	void startingASyncNeedsTheServiceTokenAndNotAUserLogin() throws Exception {
+	void startingASyncNeedsTheServiceTokenOrADevLogin() throws Exception {
 		String userToken = bearer(token(UnaryOperator.identity()));
 
 		this.mockMvc.perform(post("/sync")).andExpect(status().isUnauthorized());
@@ -120,6 +120,35 @@ class SecurityRulesTests {
 		// with the token it gets to the sync (every source is off in the tests: 409)
 		this.mockMvc.perform(post("/sync").header(SyncTokenAuthorizationManager.HEADER, SYNC_TOKEN))
 			.andExpect(status().isConflict());
+	}
+
+	@Test
+	void aDevOrAdminLoginStartsASyncAndAUserDoesNot() throws Exception {
+		for (String path : new String[] { "/sync", "/sync/verify" }) {
+			// no role in the token (an old token) is a plain user
+			this.mockMvc.perform(post(path).header(HttpHeaders.AUTHORIZATION, bearer(token(UnaryOperator.identity()))))
+				.andExpect(status().isForbidden());
+			for (String role : new String[] { "USER", "user", "dev", "OWNER" }) {
+				this.mockMvc.perform(post(path).header(HttpHeaders.AUTHORIZATION, withRole(role)))
+					.andExpect(status().isForbidden());
+			}
+			// DEV and ADMIN get to the sync (every source is off in the tests: 409)
+			for (String role : new String[] { "DEV", "ADMIN" }) {
+				this.mockMvc.perform(post(path).header(HttpHeaders.AUTHORIZATION, withRole(role)))
+					.andExpect(status().isConflict());
+			}
+		}
+	}
+
+	@Test
+	void theRoleCannotBeChangedWithoutTheKey() throws Exception {
+		String user = token((claims) -> claims.claim("role", "USER"));
+		String[] parts = user.split("\\.");
+		String promoted = parts[0] + "." + base64("{\"iss\":\"search-job\",\"sub\":\"1\",\"role\":\"ADMIN\",\"exp\":"
+				+ Instant.now().plusSeconds(600).getEpochSecond() + "}") + "." + parts[2];
+
+		this.mockMvc.perform(post("/sync").header(HttpHeaders.AUTHORIZATION, bearer(promoted)))
+			.andExpect(status().isUnauthorized());
 	}
 
 	@Test
@@ -151,10 +180,14 @@ class SecurityRulesTests {
 				.header(HttpHeaders.AUTHORIZATION, userToken))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.items").isEmpty());
-		this.mockMvc.perform(get("/users/1 OR 1=1").header(HttpHeaders.AUTHORIZATION, userToken))
+		this.mockMvc.perform(get("/profiles/1 OR 1=1").header(HttpHeaders.AUTHORIZATION, userToken))
 			.andExpect(status().isBadRequest());
 		// the table is still there
 		this.mockMvc.perform(get("/jobs").header(HttpHeaders.AUTHORIZATION, userToken)).andExpect(status().isOk());
+	}
+
+	private String withRole(String role) {
+		return bearer(token((claims) -> claims.claim("role", role)));
 	}
 
 	private String token(UnaryOperator<JwtClaimsSet.Builder> change) {

@@ -12,6 +12,7 @@ import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
@@ -39,6 +40,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * Detail, technologies and open-job check of Meu Padrinho, against a local HTTP server
  * that answers invented JSON. Nothing here ever reaches the real Meu Padrinho.
  */
+@Timeout(30)
 class MeuPadrinhoJobDetailsTests {
 
 	private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-11-10T12:00:00Z"), ZoneOffset.UTC);
@@ -87,6 +89,8 @@ class MeuPadrinhoJobDetailsTests {
 
 	}
 
+	private final List<MeuPadrinhoJobSource> clients = new ArrayList<>();
+
 	@BeforeEach
 	void startServer() throws IOException {
 		this.server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
@@ -94,8 +98,15 @@ class MeuPadrinhoJobDetailsTests {
 		this.server.start();
 	}
 
+	/** Every client of a test is closed at the end of it. */
+	private MeuPadrinhoJobSource closedAfterTheTest(MeuPadrinhoJobSource client) {
+		this.clients.add(client);
+		return client;
+	}
+
 	@AfterEach
 	void stopServer() {
+		this.clients.forEach(MeuPadrinhoJobSource::close);
 		this.server.stop(0);
 	}
 
@@ -123,7 +134,8 @@ class MeuPadrinhoJobDetailsTests {
 		String baseUrl = "http://127.0.0.1:" + this.server.getAddress().getPort() + "/api";
 		MeuPadrinhoProperties properties = new MeuPadrinhoProperties(baseUrl, enabled, Duration.ZERO, maxRetries,
 				Duration.ofSeconds(30), Duration.ofMinutes(2), Duration.ofSeconds(5));
-		return new MeuPadrinhoJobSource(properties, CLOCK, JsonMapper.builder().build(), this.sleeps::add);
+		return closedAfterTheTest(
+				new MeuPadrinhoJobSource(properties, CLOCK, JsonMapper.builder().build(), this.sleeps::add));
 	}
 
 	private MeuPadrinhoJobSource source() {

@@ -11,7 +11,7 @@ import org.springframework.context.annotation.Configuration;
 
 /**
  * Every endpoint needs the access token (bearerAuth) unless it says otherwise; the ones
- * that start a sync need the service token (syncToken) instead.
+ * that start a sync need the service token (syncToken) or a DEV or ADMIN login.
  */
 @Configuration
 @OpenAPIDefinition(

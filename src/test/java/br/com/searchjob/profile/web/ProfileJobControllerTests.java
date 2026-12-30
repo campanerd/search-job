@@ -356,6 +356,47 @@ class ProfileJobControllerTests {
 				"G known no date saved later", "F known no date first saved", "E score 0 unknown newest");
 	}
 
+	@Test
+	void sortScoreIsTheDefaultOrder() throws Exception {
+		long profileId = profile(null, null, null, null, null, null, null);
+		long spring = technology("Spring");
+		requirement(profileId, spring, Requirement.PREFERRED, 5);
+		withTechnologies(job("Older with points").publishedAt(NOW.minusDays(30)).save(), spring);
+		job("Newest without points").publishedAt(NOW.minusDays(1)).save();
+
+		for (String query : List.of("", "?sort=SCORE")) {
+			ResultActions result = search(profileId, query).andExpect(status().isOk());
+			assertThat(titles(result)).containsExactly("Older with points", "Newest without points");
+		}
+	}
+
+	@Test
+	void sortNewestOrdersByPublicationDateThenScoreThenId() throws Exception {
+		long profileId = profile(null, null, null, null, null, null, null);
+		long spring = technology("Spring");
+		requirement(profileId, spring, Requirement.PREFERRED, 5);
+		withTechnologies(job("No date with points").save(), spring);
+		job("No date first saved").save();
+		job("No date saved later").save();
+		withTechnologies(job("Oldest with points").publishedAt(NOW.minusDays(30)).save(), spring);
+		withTechnologies(job("Same day with points").publishedAt(NOW.minusDays(5)).save(), spring);
+		job("Same day without points").publishedAt(NOW.minusDays(5)).save();
+		job("Newest").publishedAt(NOW.minusDays(1)).save();
+
+		ResultActions result = search(profileId, "?sort=NEWEST").andExpect(status().isOk());
+		assertThat(titles(result)).containsExactly("Newest", "Same day with points", "Same day without points",
+				"Oldest with points", "No date with points", "No date saved later", "No date first saved");
+		ResultActions secondPage = search(profileId, "?sort=NEWEST&page=1&size=3").andExpect(status().isOk());
+		assertThat(titles(secondPage)).containsExactly("Oldest with points", "No date with points",
+				"No date saved later");
+	}
+
+	@Test
+	void returns400ForAnUnknownSort() throws Exception {
+		long profileId = profile(null, null, null, null, null, null, null);
+		search(profileId, "?sort=OLDEST").andExpect(status().isBadRequest());
+	}
+
 	// ---- agrupamento
 
 	@Test
@@ -376,6 +417,23 @@ class ProfileJobControllerTests {
 			.andExpect(jsonPath("$.items[0].duplicates").value(1))
 			.andExpect(jsonPath("$.items[0].duplicateJobIds[0]").value(newerWithoutPoints.getId()))
 			.andExpect(jsonPath("$.items[1].duplicates").value(0));
+	}
+
+	@Test
+	void sortNewestKeepsTheBestJobOfTheGroupAndPlacesTheGroupByItsDate() throws Exception {
+		long profileId = profile(null, null, null, null, null, null, null);
+		long spring = technology("Spring");
+		requirement(profileId, spring, Requirement.PREFERRED, 3);
+		Job best = job("Java Developer").company("Acme").publishedAt(NOW.minusDays(20)).save();
+		withTechnologies(best, spring);
+		Job newerWithoutPoints = job("Java Developer").company("Acme").publishedAt(NOW.minusDays(1)).save();
+		Job between = job("Other job").company("Acme").publishedAt(NOW.minusDays(10)).save();
+
+		search(profileId, "?sort=NEWEST").andExpect(status().isOk())
+			.andExpect(jsonPath("$.totalItems").value(2))
+			.andExpect(jsonPath("$.items[0].job.id").value(between.getId()))
+			.andExpect(jsonPath("$.items[1].job.id").value(best.getId()))
+			.andExpect(jsonPath("$.items[1].duplicateJobIds[0]").value(newerWithoutPoints.getId()));
 	}
 
 	@Test

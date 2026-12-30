@@ -6,6 +6,10 @@ spring:
       data-source-properties:
         # Conexão com o banco só criptografada
         sslmode: require
+  mail:
+    properties:
+      # E-mail só por conexão criptografada
+      mail.smtp.starttls.required: true
 
 server:
   # Atrás do proxy da hospedagem: o IP do visitante (para o limite de tentativas) e o HTTPS

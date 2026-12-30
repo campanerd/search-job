@@ -81,6 +81,17 @@ class AuthControllerTests {
 	}
 
 	@Test
+	void theResetByEmailIsOffWithoutAMailServer() throws Exception {
+		this.mockMvc.perform(get("/auth/options"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.passwordReset").value(false));
+		this.mockMvc
+			.perform(post("/auth/forgot-password").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"email\":\"ana@example.com\"}"))
+			.andExpect(status().isServiceUnavailable());
+	}
+
+	@Test
 	void rejectsWeakOrInvalidRegistrations() throws Exception {
 		register("Ana", "ana@example.com", "short pass1").andExpect(status().isBadRequest());
 		register("Ana", "ana@example.com", "a".repeat(73)).andExpect(status().isBadRequest());

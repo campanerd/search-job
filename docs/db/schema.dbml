@@ -232,6 +232,20 @@ Table application_answer {
   }
 }
 
+Table password_reset_token {
+  id bigint [pk, increment]
+  user_id integer [not null, ref: > app_user.id, note: 'deleted with the user']
+  token_hash varchar(64) [not null, unique, note: 'SHA-256; the token itself is only in the e-mail']
+  expires_at timestamp [not null]
+  created_at timestamp [not null]
+
+  indexes {
+    user_id
+  }
+
+  Note: 'link of "forgot my password"; the row is deleted when it is used'
+}
+
 Table ai_usage {
   user_id integer [not null, ref: > app_user.id, note: 'deleted with the user']
   usage_day date [not null]

@@ -4,14 +4,17 @@ import br.com.searchjob.ai.service.JobTechnologyEnricher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import br.com.searchjob.support.TestTables;
 import br.com.searchjob.job.enums.Source;
+import br.com.searchjob.job.model.Job;
 import br.com.searchjob.job.repository.JobRepository;
 import br.com.searchjob.job.repository.JobTechnologyRepository;
 import br.com.searchjob.profile.enums.Level;
+import br.com.searchjob.profile.enums.WorkMode;
 import br.com.searchjob.sync.FakeJobSource;
 import br.com.searchjob.sync.JobFilter;
 import br.com.searchjob.sync.JobSearchResult;
 import br.com.searchjob.sync.SyncProperties;
 import br.com.searchjob.sync.SyncTestConfiguration;
+import br.com.searchjob.sync.apibr.ApiBrTitlePass;
 import br.com.searchjob.sync.enums.SyncStatus;
 import br.com.searchjob.sync.model.Search;
 import br.com.searchjob.sync.model.SyncRun;
@@ -69,6 +72,9 @@ class SyncWorkerTests {
 	private DescriptionTechnologyLinker linker;
 
 	@Autowired
+	private ApiBrTitlePass titlePass;
+
+	@Autowired
 	private JobTechnologyEnricher enricher;
 
 	@Autowired
@@ -83,6 +89,26 @@ class SyncWorkerTests {
 	@AfterEach
 	void cleanTables() {
 		TestTables.clear(this.jdbcTemplate);
+	}
+
+	@Test
+	void aRunReadsTheTitleOfTheApiBrJobsAlreadySaved() {
+		Job saved = this.jobRepository.save(Job.builder()
+			.source(Source.API_BR)
+			.externalId("exemplo-org/vagas-exemplo#1")
+			.title("[Remoto] Desenvolvedor Java SR")
+			.active(true)
+			.syncedAt(LocalDateTime.now(this.clock))
+			.build());
+		SyncRun run = newRun();
+
+		worker(20).run(run.getId(), this.source, List.of(JobFilter.empty()));
+
+		Job job = this.jobRepository.findById(saved.getId()).orElseThrow();
+		assertThat(job.getLevel()).isEqualTo(Level.SENIOR);
+		assertThat(job.getWorkMode()).isEqualTo(WorkMode.REMOTE);
+		assertThat(this.runRepository.findById(run.getId()).orElseThrow().getMessage())
+			.contains("Level or work mode read from titles: 1 saved job(s).");
 	}
 
 	@Test
@@ -191,7 +217,7 @@ class SyncWorkerTests {
 
 	private SyncWorker worker(int maxSearches) {
 		return new SyncWorker(this.runRepository, this.searchRepository, this.jobRepository, this.writer, this.linker,
-				this.enricher,
+				this.titlePass, this.enricher,
 				new SyncProperties(maxSearches, Duration.ofMinutes(30), 30, 50, new SyncProperties.Verify(14),
 						new SyncProperties.Schedule(false, "0 0 7 * * *", ""),
 						new SyncProperties.AiEnrichment(false, 30, 7)),

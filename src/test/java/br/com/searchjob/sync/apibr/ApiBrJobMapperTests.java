@@ -135,6 +135,28 @@ class ApiBrJobMapperTests {
 	}
 
 	@Test
+	void theTitleGivesTheLevelAndTheWorkModeWhenNoLabelDoes() {
+		Job job = this.mapper.toJob(json("""
+				{"title": "[Remoto] Desenvolvedor Java SR", "url": "https://exemplo.test/1",
+				 "labels": [{"name": "Java", "type": "label"}]}
+				"""), null).job();
+
+		assertThat(job.getLevel()).isEqualTo(Level.SENIOR);
+		assertThat(job.getWorkMode()).isEqualTo(WorkMode.REMOTE);
+	}
+
+	@Test
+	void theLabelsWinOverTheTitleAndTheTitleFillsOnlyWhatTheyDoNotSay() {
+		Job job = this.mapper.toJob(json("""
+				{"title": "[Remoto] Desenvolvedor Java SR", "url": "https://exemplo.test/1",
+				 "labels": [{"name": "Pleno", "type": "label"}]}
+				"""), null).job();
+
+		assertThat(job.getLevel()).isEqualTo(Level.MID);
+		assertThat(job.getWorkMode()).isEqualTo(WorkMode.REMOTE);
+	}
+
+	@Test
 	void withoutRepositoryThePlatformIsGithub() {
 		Job job = this.mapper.toJob(json(FULL_ISSUE), null).job();
 

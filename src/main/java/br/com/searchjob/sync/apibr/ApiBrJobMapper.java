@@ -25,7 +25,8 @@ import java.util.regex.Pattern;
 /**
  * Turns one issue of the API BR into a {@link Job}. The issue brings title, link, dates
  * and labels; it does not bring the description, the company, the salary or the place
- * (except when a label has it), so those stay null. The author of the issue
+ * (except when a label has it), so those stay null. When no label gives the level or the
+ * work mode, the title is read ({@link ApiBrTitleReader}). The author of the issue
  * ({@code user}) is personal data and is never read.
  */
 final class ApiBrJobMapper {
@@ -86,10 +87,11 @@ final class ApiBrJobMapper {
 		}
 		ApiBrLabelTranslator.Traits traits = ApiBrLabelTranslator.translate(labelNames(item.get("labels")),
 				technologyIndex);
+		String jobTitle = cut(title, TITLE_MAX);
 		Job job = Job.builder()
 			.source(Source.API_BR)
 			.externalId(externalId(url))
-			.title(cut(title, TITLE_MAX))
+			.title(jobTitle)
 			.platform((repository == null) ? "GITHUB" : cut(repository, PLATFORM_MAX))
 			.url(url)
 			.level(traits.level())
@@ -101,6 +103,7 @@ final class ApiBrJobMapper {
 			.active(!traits.brokenLink())
 			.syncedAt(LocalDateTime.now(this.clock))
 			.build();
+		job.fillMissing(ApiBrTitleReader.levelOf(jobTitle), ApiBrTitleReader.workModeOf(jobTitle));
 		return new Mapped(job, traits.technologies(), traits.unmapped());
 	}
 

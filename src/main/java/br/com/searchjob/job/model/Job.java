@@ -141,6 +141,23 @@ public class Job {
 	}
 
 	/**
+	 * Fills the level and the work mode that are still empty; a value the job already has
+	 * is never replaced.
+	 * @return true if something was filled
+	 */
+	public boolean fillMissing(Level level, WorkMode workMode) {
+		boolean fillsLevel = this.level == null && level != null;
+		boolean fillsWorkMode = this.workMode == null && workMode != null;
+		if (fillsLevel) {
+			this.level = level;
+		}
+		if (fillsWorkMode) {
+			this.workMode = workMode;
+		}
+		return fillsLevel || fillsWorkMode;
+	}
+
+	/**
 	 * Closes the job (a check found that the source no longer takes applications).
 	 * @return true if the job was active and became inactive
 	 */

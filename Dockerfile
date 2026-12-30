@@ -3,9 +3,9 @@
 FROM maven:3.9-eclipse-temurin-26 AS build
 WORKDIR /build
 COPY pom.xml .
-RUN mvn -B -ntp dependency:go-offline
 COPY src src
-RUN mvn -B -ntp package -DskipTests \
+# O cache guarda as bibliotecas entre um build e outro: atualizar baixa só o que mudou
+RUN --mount=type=cache,target=/root/.m2/repository mvn -B -ntp package -DskipTests \
     && java -Djarmode=tools -jar target/search-job-*.jar extract --layers --launcher --destination extracted
 
 FROM eclipse-temurin:26-jre

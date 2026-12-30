@@ -73,7 +73,7 @@ docker compose -f docker-compose.prod.yml logs -f back
 
 ## Em outra hospedagem
 
-As duas imagens funcionam separadas (Render, Railway, Fly...), com um Postgres gerenciado:
+As duas imagens funcionam separadas (Render, Fly...), com um Postgres gerenciado:
 
 - **Back**: `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` e `JWT_SECRET`. A porta vem de `PORT`.
   A conexão com o banco exige TLS. A saúde do app responde em `/health`.

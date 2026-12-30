@@ -20,6 +20,7 @@
     <properties>
         <java.version>26</java.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <pdfbox.version>3.0.8</pdfbox.version>
         <springdoc.version>3.2.0</springdoc.version>
         <springdoc-maven-plugin.version>1.6</springdoc-maven-plugin.version>
         <spring-javaformat.version>0.0.48</spring-javaformat.version>
@@ -67,6 +68,13 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-mail</artifactId>
+        </dependency>
+
+        <!-- Lê o texto do currículo em PDF -->
+        <dependency>
+            <groupId>org.apache.pdfbox</groupId>
+            <artifactId>pdfbox</artifactId>
+            <version>${pdfbox.version}</version>
         </dependency>
 
         <!-- Gera a descrição OpenAPI (/v3/api-docs) e serve o Swagger UI (/swagger-ui.html) -->

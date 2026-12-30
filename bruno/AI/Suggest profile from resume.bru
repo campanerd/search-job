@@ -1,0 +1,44 @@
+meta {
+  name: Suggest profile from resume
+  type: http
+  seq: 14
+  tags: [
+    AI
+  ]
+}
+
+post {
+  url: {{baseUrl}}/users/me/resume/suggest
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "text": "Estudante de Analise e Desenvolvimento de Sistemas. Projetos de faculdade com Java, Spring Boot e PostgreSQL. Procuro a primeira vaga de back-end."
+  }
+}
+
+assert {
+  res.status: in [200, 422, 429, 502, 503]
+}
+
+tests {
+  test("suggests a profile, or explains why not in Portuguese", function() {
+    const body = res.getBody();
+    if (res.getStatus() === 200) {
+      expect(body.technologies).to.be.an("array");
+      return;
+    }
+    expect(body.detail).to.be.a("string");
+  });
+}
+
+docs {
+  Reads a résumé and suggests level, area, work mode, contract type, technologies and a short summary. Nothing is saved.
+  This request sends text (JSON). To send a PDF, change the body to Multipart Form with a file field called "file" (up to 5 MB and
+  10 pages). E-mails, phones, links and document numbers are taken out before the text goes to the model.
+  Needs ai.enabled=true and the variable AI_API_KEY (503 otherwise). Counts in the daily AI limit.
+  Errors: 400 for an empty or too long text, or a file that is not a PDF; 413 for a file larger than 5 MB; 422 for a PDF without
+  text (scanned), with a password, with too many pages or damaged, or too little text; 429 daily limit; 502 the provider failed; 503 AI off.
+}

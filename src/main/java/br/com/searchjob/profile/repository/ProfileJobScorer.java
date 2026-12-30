@@ -29,6 +29,15 @@ final class ProfileJobScorer {
 				Comparator.nullsLast(Comparator.<LocalDateTime>reverseOrder()))
 		.thenComparing((Evaluation evaluation) -> evaluation.job().getId(), Comparator.reverseOrder());
 
+	/**
+	 * Mais recente primeiro (sem data por último), depois pontuação maior e id maior.
+	 */
+	static final Comparator<Evaluation> NEWEST_FIRST = Comparator
+		.comparing((Evaluation evaluation) -> evaluation.job().getPublishedAt(),
+				Comparator.nullsLast(Comparator.<LocalDateTime>reverseOrder()))
+		.thenComparing(Comparator.comparingInt(Evaluation::score).reversed())
+		.thenComparing((Evaluation evaluation) -> evaluation.job().getId(), Comparator.reverseOrder());
+
 	private ProfileJobScorer() {
 	}
 

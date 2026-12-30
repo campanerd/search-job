@@ -74,6 +74,8 @@ public class ApplicationAnswerService {
 
 	private final AiGateway gateway;
 
+	private final UserAiGateway userGateway;
+
 	private final AiProperties properties;
 
 	private final JsonMapper jsonMapper;
@@ -95,7 +97,8 @@ public class ApplicationAnswerService {
 		boolean onlyDeclared = Boolean.TRUE.equals(request.onlyDeclared());
 		List<JobRequirement> requirements = this.analysisService.savedRequirements(jobId).orElse(List.of());
 
-		AiResponse response = this.gateway.ask(buildRequest(question, onlyDeclared, job, requirements, declared));
+		AiResponse response = this.userGateway.ask(userId,
+				buildRequest(question, onlyDeclared, job, requirements, declared));
 
 		JsonNode root = AiJson.parseObject(this.jsonMapper, response.text());
 		String answer = AiJson.text(root.get("answer"), MAX_ANSWER_CHARS);

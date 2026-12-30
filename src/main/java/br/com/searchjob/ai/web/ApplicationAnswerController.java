@@ -46,7 +46,8 @@ public class ApplicationAnswerController {
 	@ApiResponse(responseCode = "404", description = "Job not found")
 	@ApiResponse(responseCode = "409", description = "The user already has the maximum of drafts for this job")
 	@ApiResponse(responseCode = "429",
-			description = "Daily limit of AI requests reached, or the provider refused for too many requests")
+			description = "Daily limit of AI requests reached (of the app, or of a user with the USER role), or "
+					+ "the provider refused for too many requests")
 	@ApiResponse(responseCode = "502", description = "The provider failed or answered something unusable")
 	@ApiResponse(responseCode = "503", description = "The AI is off (no AI_API_KEY or ai.enabled=false)")
 	public AnswerResponse createAnswer(@AuthenticationPrincipal Jwt jwt, @PathVariable Long jobId,

@@ -101,6 +101,8 @@ ai.base-url: "https://api.groq.com/openai/v1"
 ai.model: "openai/gpt-oss-120b"
 ai.api-key: "${AI_API_KEY:}"
 ai.max-requests-per-day: 200
+# Limite por pessoa com o papel USER; DEV e ADMIN so tem o teto geral acima.
+ai.max-requests-per-user-per-day: 10
 ai.timeout: 60s
 ai.max-input-chars: 12000
 ai.max-output-tokens: 4000

@@ -52,6 +52,8 @@ public class ProfileSuggestionService {
 
 	private final AiGateway gateway;
 
+	private final UserAiGateway userGateway;
+
 	private final JsonMapper jsonMapper;
 
 	public ProfileSuggestionResponse suggest(Long userId, Long profileId) {
@@ -64,7 +66,7 @@ public class ProfileSuggestionService {
 		User user = this.userQuery.getUser(profile.getUserId());
 		String about = PromptText.clean(user.getAbout(), this.gateway.maxInputChars() / 2);
 
-		AiResponse response = this.gateway.ask(buildRequest(intent, about));
+		AiResponse response = this.userGateway.ask(userId, buildRequest(intent, about));
 		return parse(response.text());
 	}
 

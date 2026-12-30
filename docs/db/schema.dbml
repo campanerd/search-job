@@ -232,6 +232,16 @@ Table application_answer {
   }
 }
 
+Table ai_usage {
+  user_id integer [not null, ref: > app_user.id, note: 'deleted with the user']
+  usage_day date [not null]
+  requests integer [not null, note: 'times the user asked the AI that day; only the USER role is counted']
+
+  indexes {
+    (user_id, usage_day) [pk]
+  }
+}
+
 Table job_application {
   user_id integer [not null, ref: > app_user.id]
   job_id integer [not null, ref: > job.id]

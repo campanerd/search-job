@@ -1,0 +1,164 @@
+meta {
+  name: List users
+  type: http
+  seq: 3
+  tags: [
+    Admin
+  ]
+}
+
+get {
+  url: {{baseUrl}}/admin/users
+  body: none
+  auth: inherit
+}
+
+params:query {
+  page: 0
+  size: 20
+}
+
+docs {
+  Paginated list of the users, by name. Only for an ADMIN.
+}
+
+example {
+  name: 200 Response
+  description: Page of users
+  
+  request: {
+    url: {{baseUrl}}/admin/users
+    method: GET
+    mode: none
+    params:query: {
+      page: 0
+      size: 20
+    }
+  }
+  
+  response: {
+    headers: {
+      Content-Type: */*
+    }
+  
+    status: {
+      code: 200
+      text: OK
+    }
+  
+    body: {
+      type: text
+      content: '''
+        {
+          "items": [
+            {
+              "id": 0,
+              "name": "",
+              "email": "",
+              "role": "USER",
+              "createdAt": ""
+            }
+          ],
+          "page": 0,
+          "size": 0,
+          "totalItems": 0,
+          "totalPages": 0
+        }
+      '''
+    }
+  }
+}
+
+example {
+  name: 400 Response
+  description: Negative page, or size outside 1 to 100
+  
+  request: {
+    url: {{baseUrl}}/admin/users
+    method: GET
+    mode: none
+    params:query: {
+      page: 0
+      size: 20
+    }
+  }
+  
+  response: {
+    headers: {
+      Content-Type: */*
+    }
+  
+    status: {
+      code: 400
+      text: Bad Request
+    }
+  
+    body: {
+      type: text
+      content: '''
+        {
+          "items": [
+            {
+              "id": 0,
+              "name": "",
+              "email": "",
+              "role": "USER",
+              "createdAt": ""
+            }
+          ],
+          "page": 0,
+          "size": 0,
+          "totalItems": 0,
+          "totalPages": 0
+        }
+      '''
+    }
+  }
+}
+
+example {
+  name: 403 Response
+  description: The logged-in user is not an ADMIN
+  
+  request: {
+    url: {{baseUrl}}/admin/users
+    method: GET
+    mode: none
+    params:query: {
+      page: 0
+      size: 20
+    }
+  }
+  
+  response: {
+    headers: {
+      Content-Type: */*
+    }
+  
+    status: {
+      code: 403
+      text: Forbidden
+    }
+  
+    body: {
+      type: text
+      content: '''
+        {
+          "items": [
+            {
+              "id": 0,
+              "name": "",
+              "email": "",
+              "role": "USER",
+              "createdAt": ""
+            }
+          ],
+          "page": 0,
+          "size": 0,
+          "totalItems": 0,
+          "totalPages": 0
+        }
+      '''
+    }
+  }
+}

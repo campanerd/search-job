@@ -12,7 +12,7 @@ import java.time.Duration;
 @ConfigurationProperties("auth")
 public record AuthProperties(@DefaultValue Jwt jwt, @DefaultValue RefreshToken refreshToken,
 		@DefaultValue("") String syncToken, @DefaultValue RateLimit rateLimit,
-		@DefaultValue PasswordReset passwordReset) {
+		@DefaultValue PasswordReset passwordReset, @DefaultValue Google google) {
 
 	public record Jwt(@DefaultValue("") String secret, @DefaultValue("search-job") String issuer,
 			@DefaultValue("15m") Duration accessTokenTtl, @DefaultValue("false") boolean requireSecret) {
@@ -34,6 +34,11 @@ public record AuthProperties(@DefaultValue Jwt jwt, @DefaultValue RefreshToken r
 	 */
 	public record PasswordReset(@DefaultValue("30m") Duration ttl, @DefaultValue("") String from,
 			@DefaultValue("") String publicUrl) {
+	}
+
+	/** Sign in with Google; the client id is public, not a secret. */
+	public record Google(@DefaultValue("") String clientId,
+			@DefaultValue("https://www.googleapis.com/oauth2/v3/certs") String jwkSetUri) {
 	}
 
 }

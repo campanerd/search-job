@@ -52,6 +52,9 @@ auth:
     ttl: 30m
     from: ${MAIL_FROM:}
     public-url: ${PUBLIC_URL:}
+  # "Entrar com o Google": desligado até haver GOOGLE_CLIENT_ID (é público; não usa a chave secreta do Google).
+  google:
+    client-id: ${GOOGLE_CLIENT_ID:}
 
 logging:
   level:

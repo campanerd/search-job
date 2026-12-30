@@ -1,6 +1,5 @@
 package br.com.searchjob.auth.web;
 
-import br.com.searchjob.auth.config.AuthProperties;
 import br.com.searchjob.auth.dto.CurrentUserResponse;
 import br.com.searchjob.auth.dto.LoginRequest;
 import br.com.searchjob.auth.dto.RegisterRequest;
@@ -16,13 +15,10 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
-
-import java.time.Duration;
 
 @RestController
 @RequestMapping("/auth")
@@ -36,7 +32,7 @@ public class AuthController {
 
 	private final UserQuery userQuery;
 
-	private final AuthProperties properties;
+	private final RefreshCookie refreshCookie;
 
 	@PostMapping("/register")
 	@ResponseStatus(HttpStatus.CREATED)
@@ -90,9 +86,7 @@ public class AuthController {
 	@ApiResponse(responseCode = "204", description = "Logged out")
 	public ResponseEntity<Void> logout(@CookieValue(name = REFRESH_COOKIE, required = false) String refreshToken) {
 		this.service.logout(refreshToken);
-		return ResponseEntity.noContent()
-			.header(HttpHeaders.SET_COOKIE, refreshCookie("", Duration.ZERO).toString())
-			.build();
+		return ResponseEntity.noContent().header(HttpHeaders.SET_COOKIE, this.refreshCookie.erased()).build();
 	}
 
 	@GetMapping("/me")
@@ -104,21 +98,9 @@ public class AuthController {
 	}
 
 	private ResponseEntity<TokenResponse> withSession(AuthService.Session session) {
-		ResponseCookie cookie = refreshCookie(session.refreshToken(), this.properties.refreshToken().ttl());
 		return ResponseEntity.ok()
-			.header(HttpHeaders.SET_COOKIE, cookie.toString())
+			.header(HttpHeaders.SET_COOKIE, this.refreshCookie.with(session.refreshToken()))
 			.body(TokenResponse.bearer(session.accessToken(), session.expiresIn()));
-	}
-
-	// HttpOnly: scripts cannot read it. SameSite=Strict: no CSRF on refresh and logout.
-	private ResponseCookie refreshCookie(String value, Duration maxAge) {
-		return ResponseCookie.from(REFRESH_COOKIE, value)
-			.httpOnly(true)
-			.secure(this.properties.refreshToken().cookieSecure())
-			.sameSite("Strict")
-			.path(this.properties.refreshToken().cookiePath())
-			.maxAge(maxAge)
-			.build();
 	}
 
 }

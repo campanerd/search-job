@@ -18,7 +18,6 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.util.Locale;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
@@ -78,7 +77,7 @@ public class PasswordResetService {
 		if (!this.mailer.enabled()) {
 			throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Password reset by e-mail is off");
 		}
-		String normalized = email.trim().toLowerCase(Locale.ROOT);
+		String normalized = AuthService.normalizeEmail(email);
 		this.limits.forgotPasswordByIp().consume(ip);
 		this.limits.forgotPasswordByAccount().consume(normalized);
 		try {
@@ -125,11 +124,13 @@ public class PasswordResetService {
 		}
 		PasswordPolicy.check(password, user.getEmail(), user.getName());
 		user.changePasswordHash(this.passwordEncoder.encode(password));
+		// the link only arrives in the mailbox
+		user.verifyEmail();
 		this.users.saveAndFlush(user);
 		this.resetTokens.deleteAllOf(user.getId());
 		this.refreshTokens.revokeAll(user.getId(), now);
 		// whoever proved to own the e-mail does not wait for the wrong attempts of others
-		this.limits.loginByAccount().reset(user.getEmail().toLowerCase(Locale.ROOT));
+		this.limits.loginByAccount().reset(AuthService.normalizeEmail(user.getEmail()));
 		log.info("User {} changed the password by the e-mail link", user.getId());
 	}
 

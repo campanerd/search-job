@@ -16,6 +16,9 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 public class UserCommand {
 
+	// leaves room for the number of a repeated name
+	private static final int MAX_BASE_NAME = 90;
+
 	private final UserRepository repository;
 
 	private final UserQuery query;
@@ -49,6 +52,39 @@ public class UserCommand {
 			// caught the second
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "E-mail or name already in use");
 		}
+	}
+
+	/**
+	 * Creates a user that logs in with Google. The name is unique in the app, so a name
+	 * already in use gets a number ("Ana 2").
+	 */
+	@Transactional
+	public User registerGoogleUser(String name, String email, String googleSubject, boolean emailVerified) {
+		User user = new User(freeName(name, email), email, null);
+		user.linkGoogle(googleSubject);
+		if (emailVerified) {
+			user.verifyEmail();
+		}
+		try {
+			return this.repository.saveAndFlush(user);
+		}
+		catch (DataIntegrityViolationException ex) {
+			// the same first login twice at the same time
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "Account being created, try again");
+		}
+	}
+
+	private String freeName(String name, String email) {
+		String base = (name != null) ? name.replaceAll("[\\p{Cc}\\s]+", " ").trim() : "";
+		if (base.isEmpty()) {
+			base = email.substring(0, email.indexOf('@') > 0 ? email.indexOf('@') : email.length());
+		}
+		base = base.substring(0, Math.min(base.length(), MAX_BASE_NAME)).trim();
+		String candidate = base;
+		for (int i = 2; this.repository.existsByNameIgnoreCase(candidate); i++) {
+			candidate = base + " " + i;
+		}
+		return candidate;
 	}
 
 	@Transactional

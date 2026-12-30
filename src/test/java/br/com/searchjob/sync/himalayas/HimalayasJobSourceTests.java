@@ -15,6 +15,7 @@ import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
@@ -42,6 +43,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * here ever reaches the real Himalayas. The shape of the envelope ({@code jobs} and
  * {@code totalCount}) is an assumption, not something seen in the real answer.
  */
+@Timeout(30)
 class HimalayasJobSourceTests {
 
 	private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-11-10T12:00:00Z"), ZoneOffset.UTC);
@@ -54,6 +56,8 @@ class HimalayasJobSourceTests {
 
 	private final List<Duration> sleeps = new ArrayList<>();
 
+	private final List<HimalayasJobSource> clients = new ArrayList<>();
+
 	@BeforeEach
 	void startServer() throws IOException {
 		this.server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
@@ -61,8 +65,15 @@ class HimalayasJobSourceTests {
 		this.server.start();
 	}
 
+	/** Every client of a test is closed at the end of it. */
+	private HimalayasJobSource closedAfterTheTest(HimalayasJobSource client) {
+		this.clients.add(client);
+		return client;
+	}
+
 	@AfterEach
 	void stopServer() {
+		this.clients.forEach(HimalayasJobSource::close);
 		this.server.stop(0);
 	}
 
@@ -161,7 +172,8 @@ class HimalayasJobSourceTests {
 				settings.excludeWorldwide(), "java", settings.pageSize(), 1, settings.maxPages(),
 				settings.minInterval(), settings.maxRetries(), settings.retryBackoff(), settings.maxRetryWait(),
 				Duration.ofSeconds(5), settings.apiKey());
-		return new HimalayasJobSource(properties, CLOCK, JsonMapper.builder().build(), this.sleeps::add);
+		return closedAfterTheTest(
+				new HimalayasJobSource(properties, CLOCK, JsonMapper.builder().build(), this.sleeps::add));
 	}
 
 	private HimalayasJobSource source() {
@@ -646,10 +658,10 @@ class HimalayasJobSourceTests {
 		this.replies.add(new Reply(429, "", Map.of("Retry-After", "7")));
 		HimalayasProperties properties = new HimalayasProperties(baseUrl(), true, List.of("PT"), true, "java", 20, 1,
 				10, Duration.ZERO, 3, Duration.ofSeconds(30), Duration.ofMinutes(2), Duration.ofSeconds(5), null);
-		HimalayasJobSource source = new HimalayasJobSource(properties, CLOCK, JsonMapper.builder().build(),
-				(duration) -> {
+		HimalayasJobSource source = closedAfterTheTest(
+				new HimalayasJobSource(properties, CLOCK, JsonMapper.builder().build(), (duration) -> {
 					throw new InterruptedException("test");
-				});
+				}));
 
 		try {
 			assertThatThrownBy(() -> source.fetchLatest(JobFilter.empty())).isInstanceOf(JobSourceException.class);

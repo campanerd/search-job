@@ -16,6 +16,8 @@ get {
 params:query {
   page: 0
   size: 5
+  sort: SCORE
+  ~sort: NEWEST
 }
 
 params:path {
@@ -61,15 +63,16 @@ tests {
 }
 
 docs {
-  Active jobs from the database that match a profile, best first, with a score.
-  Order: score (sum of the weights of the PREFERRED technologies the job has), then jobs with known technologies first,
-  then the newest publication date (no date last), then id.
+  Active jobs from the database that match a profile, with a score. sort chooses the order:
+  - SCORE (default), best first: score (sum of the weights of the PREFERRED technologies the job has),
+    then jobs with known technologies first, then the newest publication date (no date last), then id.
+  - NEWEST: publication date (no date last), then score, then id.
   Profile filters (level, area, workMode, contractType, city, state, minSalary) drop the jobs that do not match when the
   profile fills them. If the job has no data for a filter, it stays and the field is listed in unknownFields.
   Technologies of the profile: REQUIRED drops a job that lacks the technology, AVOID drops a job that has it, PREFERRED
   adds its weight. A job with no technologies stored is kept (technologiesKnown = false, no points).
-  Jobs with the same title and company come grouped in one item (duplicates, duplicateJobIds).
+  Jobs with the same title and company come grouped in one item, always shown by the best one (duplicates, duplicateJobIds).
   Each item: job, siteLink, score, technologiesKnown, matchedPreferred, matchedRequired, unknownFields, duplicates, duplicateJobIds.
   The response is paginated: { items, page, size, totalItems, totalPages }. page starts at 0 (default 0); size defaults to 20, from 1 to 100.
-  Errors: 400 for a negative page or a size outside 1 to 100; 404 if the profile does not exist.
+  Errors: 400 for a negative page or a size outside 1 to 100, or an unknown sort; 404 if the profile does not exist.
 }

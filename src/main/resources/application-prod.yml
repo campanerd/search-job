@@ -12,6 +12,10 @@ spring:
       mail.smtp.starttls.required: true
 
 server:
+  # Dentro do container, quem controla o acesso é a rede da hospedagem
+  address: 0.0.0.0
+  # Muitas hospedagens escolhem a porta pela variável PORT
+  port: ${PORT:8765}
   # Atrás do proxy da hospedagem: o IP do visitante (para o limite de tentativas) e o HTTPS
   # vêm dos cabeçalhos X-Forwarded-*, aceitos só de proxies da rede interna
   forward-headers-strategy: native
@@ -22,6 +26,8 @@ auth:
     require-secret: true
   refresh-token:
     cookie-secure: true
+    # O front chama o back por /api, então é este o endereço que o navegador vê
+    cookie-path: /api/auth
 
 # Sem Swagger nem descrição da API em produção: não entregar o mapa da API a quem não precisa
 springdoc:

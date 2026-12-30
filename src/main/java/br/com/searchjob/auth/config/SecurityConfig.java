@@ -34,7 +34,7 @@ import java.util.Objects;
 
 /**
  * Everything needs a login, except health, the login endpoints and the API docs. Starting
- * a sync needs the service token or a logged-in DEV or ADMIN.
+ * a sync needs the service token or a logged-in DEV or ADMIN; /admin needs an ADMIN.
  */
 @Configuration
 @EnableConfigurationProperties(AuthProperties.class)
@@ -68,6 +68,8 @@ public class SecurityConfig {
 				.permitAll()
 				.requestMatchers(HttpMethod.POST, "/sync", "/sync/verify")
 				.access(startSync)
+				.requestMatchers("/admin/**")
+				.hasRole("ADMIN")
 				.anyRequest()
 				.authenticated())
 			.oauth2ResourceServer(

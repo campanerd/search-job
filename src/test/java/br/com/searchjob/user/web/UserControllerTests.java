@@ -45,6 +45,7 @@ class UserControllerTests {
 			.andExpect(jsonPath("$.id").value(this.id))
 			.andExpect(jsonPath("$.name").value("Ana"))
 			.andExpect(jsonPath("$.about").isEmpty())
+			.andExpect(jsonPath("$.role").value("USER"))
 			.andExpect(jsonPath("$.createdAt").isString())
 			.andExpect(jsonPath("$.updatedAt").isString());
 	}

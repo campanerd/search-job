@@ -1,5 +1,6 @@
 package br.com.searchjob.auth.config;
 
+import br.com.searchjob.auth.service.AccessTokenService;
 import jakarta.servlet.DispatcherType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -7,7 +8,9 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
-import org.springframework.security.config.Customizer;
+import org.springframework.security.authorization.AuthorityAuthorizationManager;
+import org.springframework.security.authorization.AuthorizationManager;
+import org.springframework.security.authorization.AuthorizationManagers;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -16,7 +19,10 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.*;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
 
 import javax.crypto.SecretKey;
@@ -26,7 +32,10 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Objects;
 
-/** Everything needs a login, except health, the login endpoints and the API docs. */
+/**
+ * Everything needs a login, except health, the login endpoints and the API docs. Starting
+ * a sync needs the service token or a logged-in DEV or ADMIN.
+ */
 @Configuration
 @EnableConfigurationProperties(AuthProperties.class)
 public class SecurityConfig {
@@ -37,7 +46,9 @@ public class SecurityConfig {
 
 	@Bean
 	SecurityFilterChain securityFilterChain(HttpSecurity http, AuthProperties properties) throws Exception {
-		SyncTokenAuthorizationManager syncToken = new SyncTokenAuthorizationManager(properties.syncToken());
+		AuthorizationManager<RequestAuthorizationContext> startSync = AuthorizationManagers.anyOf(
+				new SyncTokenAuthorizationManager(properties.syncToken()),
+				AuthorityAuthorizationManager.<RequestAuthorizationContext>hasAnyRole("DEV", "ADMIN"));
 		http
 			// stateless: the token goes in the Authorization header, which another site
 			// cannot make the browser send
@@ -56,13 +67,27 @@ public class SecurityConfig {
 				.requestMatchers("/v3/api-docs", "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**")
 				.permitAll()
 				.requestMatchers(HttpMethod.POST, "/sync", "/sync/verify")
-				.access(syncToken)
+				.access(startSync)
 				.anyRequest()
 				.authenticated())
-			.oauth2ResourceServer((server) -> server.jwt(Customizer.withDefaults()))
+			.oauth2ResourceServer(
+					(server) -> server.jwt((jwt) -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())))
 			.headers((headers) -> headers.referrerPolicy((referrer) -> referrer.policy(ReferrerPolicy.NO_REFERRER))
 				.contentSecurityPolicy((csp) -> csp.policyDirectives("frame-ancestors 'none'")));
 		return http.build();
+	}
+
+	/**
+	 * The role claim of the token becomes the authority ROLE_USER, ROLE_DEV or
+	 * ROLE_ADMIN.
+	 */
+	static JwtAuthenticationConverter jwtAuthenticationConverter() {
+		JwtGrantedAuthoritiesConverter authorities = new JwtGrantedAuthoritiesConverter();
+		authorities.setAuthoritiesClaimName(AccessTokenService.ROLE_CLAIM);
+		authorities.setAuthorityPrefix("ROLE_");
+		JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
+		converter.setJwtGrantedAuthoritiesConverter(authorities);
+		return converter;
 	}
 
 	@Bean

@@ -42,7 +42,7 @@ import java.util.TreeSet;
  * Off by default, and it also acts as off while there is no key ({@code ITJOBS_API_KEY}).
  * It only reads and maps; it never saves.
  */
-public class ItJobsJobSource implements JobSource {
+public class ItJobsJobSource implements JobSource, AutoCloseable {
 
 	private static final Logger log = LoggerFactory.getLogger(ItJobsJobSource.class);
 
@@ -81,6 +81,17 @@ public class ItJobsJobSource implements JobSource {
 		this.sleeper = sleeper;
 		this.mapper = new ItJobsJobMapper(clock);
 		this.httpClient = HttpClient.newBuilder().connectTimeout(properties.requestTimeout()).build();
+	}
+
+	/**
+	 * Releases the HTTP client; Spring calls it when the application stops. An open
+	 * client holds a thread until it is garbage collected (on Windows, JDK 26 allows
+	 * about 256 of them), and past the limit a request never returns, not even by
+	 * timeout.
+	 */
+	@Override
+	public void close() {
+		this.httpClient.shutdownNow();
 	}
 
 	@Override

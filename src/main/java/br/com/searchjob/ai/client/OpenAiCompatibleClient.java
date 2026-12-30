@@ -28,7 +28,7 @@ import java.time.Duration;
  * {@code Authorization} header: it is not logged and not part of any exception message,
  * and neither is the body that the provider answered with.
  */
-public class OpenAiCompatibleClient implements AiClient {
+public class OpenAiCompatibleClient implements AiClient, AutoCloseable {
 
 	private static final Logger log = LoggerFactory.getLogger(OpenAiCompatibleClient.class);
 
@@ -53,6 +53,17 @@ public class OpenAiCompatibleClient implements AiClient {
 		this.jsonMapper = jsonMapper;
 		this.sleeper = sleeper;
 		this.httpClient = HttpClient.newBuilder().connectTimeout(properties.timeout()).build();
+	}
+
+	/**
+	 * Releases the HTTP client; Spring calls it when the application stops. An open
+	 * client holds a thread until it is garbage collected (on Windows, JDK 26 allows
+	 * about 256 of them), and past the limit a request never returns, not even by
+	 * timeout.
+	 */
+	@Override
+	public void close() {
+		this.httpClient.shutdownNow();
 	}
 
 	@Override

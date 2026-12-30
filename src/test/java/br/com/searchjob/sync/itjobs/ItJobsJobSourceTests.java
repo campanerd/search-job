@@ -15,6 +15,7 @@ import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
@@ -45,6 +46,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * follows the public documentation of ITJobs.pt. Nothing here ever reaches the real API,
  * and the key used is an invented one.
  */
+@Timeout(30)
 class ItJobsJobSourceTests {
 
 	private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-11-10T12:00:00Z"), ZoneOffset.UTC);
@@ -98,6 +100,8 @@ class ItJobsJobSourceTests {
 
 	private final List<Duration> sleeps = new ArrayList<>();
 
+	private final List<ItJobsJobSource> clients = new ArrayList<>();
+
 	@BeforeEach
 	void startServer() throws IOException {
 		this.server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
@@ -105,8 +109,15 @@ class ItJobsJobSourceTests {
 		this.server.start();
 	}
 
+	/** Every client of a test is closed at the end of it. */
+	private ItJobsJobSource closedAfterTheTest(ItJobsJobSource client) {
+		this.clients.add(client);
+		return client;
+	}
+
 	@AfterEach
 	void stopServer() {
+		this.clients.forEach(ItJobsJobSource::close);
 		this.server.stop(0);
 	}
 
@@ -172,7 +183,8 @@ class ItJobsJobSourceTests {
 	}
 
 	private ItJobsJobSource source(ItJobsProperties properties) {
-		return new ItJobsJobSource(properties, CLOCK, JsonMapper.builder().build(), this.sleeps::add);
+		return closedAfterTheTest(
+				new ItJobsJobSource(properties, CLOCK, JsonMapper.builder().build(), this.sleeps::add));
 	}
 
 	private ItJobsJobSource source(int pageSize, int maxPages, Duration minInterval, int maxRetries, Duration backoff,
@@ -595,6 +607,20 @@ class ItJobsJobSourceTests {
 		}
 
 		assertThat(this.received).isEmpty();
+	}
+
+	@Test
+	@Timeout(120) // 300 clients take about 20 s on a busy machine
+	void closedSourcesDoNotHoldBackTheNextOnes() {
+		// More than the 256 open clients that made the next request hang forever
+		for (int i = 0; i < 300; i++) {
+			this.replies.add(Reply.ok(page(1, 1)));
+			try (ItJobsJobSource source = source()) {
+				source.fetchLatest(JobFilter.empty());
+			}
+		}
+
+		assertThat(this.received).hasSize(300);
 	}
 
 	@Test

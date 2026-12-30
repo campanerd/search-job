@@ -16,6 +16,7 @@ import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
@@ -46,6 +47,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * here ever reaches the real freehire. The shape of the answer ({@code data} and
  * {@code meta}) comes from the description given to the project, not from a call.
  */
+@Timeout(30)
 class FreehireJobSourceTests {
 
 	private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-16T12:00:00Z"), ZoneOffset.UTC);
@@ -58,6 +60,8 @@ class FreehireJobSourceTests {
 
 	private final List<Duration> sleeps = new ArrayList<>();
 
+	private final List<FreehireJobSource> clients = new ArrayList<>();
+
 	@BeforeEach
 	void startServer() throws IOException {
 		this.server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
@@ -65,8 +69,15 @@ class FreehireJobSourceTests {
 		this.server.start();
 	}
 
+	/** Every client of a test is closed at the end of it. */
+	private FreehireJobSource closedAfterTheTest(FreehireJobSource client) {
+		this.clients.add(client);
+		return client;
+	}
+
 	@AfterEach
 	void stopServer() {
+		this.clients.forEach(FreehireJobSource::close);
 		this.server.stop(0);
 	}
 
@@ -183,8 +194,8 @@ class FreehireJobSourceTests {
 	}
 
 	private FreehireJobSource source(Settings settings, Supplier<List<String>> technologies) {
-		return new FreehireJobSource(settings.properties(), CLOCK, JsonMapper.builder().build(), technologies,
-				this.sleeps::add);
+		return closedAfterTheTest(new FreehireJobSource(settings.properties(), CLOCK, JsonMapper.builder().build(),
+				technologies, this.sleeps::add));
 	}
 
 	private FreehireJobSource source(Settings settings) {
@@ -707,10 +718,10 @@ class FreehireJobSourceTests {
 	@Test
 	void interruptionWhileWaitingThrowsAndKeepsTheThreadInterrupted() {
 		this.replies.add(new Reply(429, "", Map.of("Retry-After", "7")));
-		FreehireJobSource source = new FreehireJobSource(settings().properties(), CLOCK, JsonMapper.builder().build(),
-				() -> List.of(), (duration) -> {
+		FreehireJobSource source = closedAfterTheTest(new FreehireJobSource(settings().properties(), CLOCK,
+				JsonMapper.builder().build(), () -> List.of(), (duration) -> {
 					throw new InterruptedException("test");
-				});
+				}));
 
 		try {
 			assertThatThrownBy(() -> source.fetchLatest(JobFilter.empty())).isInstanceOf(JobSourceException.class);

@@ -10,6 +10,7 @@ import br.com.searchjob.job.repository.JobQuery;
 import br.com.searchjob.job.repository.JobRepository;
 import br.com.searchjob.job.repository.JobTechnologyRepository;
 import br.com.searchjob.profile.dto.ProfileJobMatchResponse;
+import br.com.searchjob.profile.enums.JobSort;
 import br.com.searchjob.profile.model.Profile;
 import br.com.searchjob.profile.model.ProfileTechnology;
 import br.com.searchjob.profile.repository.ProfileJobScorer.Evaluation;
@@ -28,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -50,10 +52,11 @@ import java.util.stream.Collectors;
  * PREFERRED soma o {@code weight}. Vaga sem nenhuma tecnologia no banco não é eliminada
  * por REQUIRED nem soma nada ({@code technologiesKnown = false});</li>
  * <li>ordem: pontuação, tecnologias conhecidas, data de publicação e id (ver
- * {@link ProfileJobScorer#BEST_FIRST});</li>
+ * {@link ProfileJobScorer#BEST_FIRST}) ou, com {@link JobSort#NEWEST}, data de
+ * publicação, pontuação e id (ver {@link ProfileJobScorer#NEWEST_FIRST});</li>
  * <li>vagas com o mesmo título e empresa (aparados, sem diferenciar maiúsculas) viram um
- * item só, o melhor, com as outras em {@code duplicateJobIds}. Vaga sem empresa não é
- * agrupada.</li>
+ * item só, o melhor (pela pontuação, em qualquer ordem), com as outras em
+ * {@code duplicateJobIds}. Vaga sem empresa não é agrupada.</li>
  * </ul>
  *
  * <p>
@@ -90,17 +93,25 @@ public class ProfileJobSearch {
 	 * {@code page >= 0} e {@code size >= 1}. Perfil inexistente dá 404.
 	 */
 	@Transactional(readOnly = true)
-	public PageResponse<ProfileJobMatchResponse> search(Long userId, Long profileId, int page, int size) {
+	public PageResponse<ProfileJobMatchResponse> search(Long userId, Long profileId, JobSort sort, int page, int size) {
 		Profile profile = this.profileQuery.getProfile(userId, profileId);
 		List<ProfileTechnology> profileTechnologies = this.profileTechnologyRepository.findByProfileId(profileId);
 		Map<Long, String> technologyNames = technologyNames(profileTechnologies);
 
 		List<Evaluation> kept = evaluate(profile, profileTechnologies, technologyNames, candidates(profile));
 
-		List<ProfileJobMatchResponse> groups = group(kept);
+		List<List<Evaluation>> groups = group(kept);
+		if (sort == JobSort.NEWEST) {
+			// Só a ordem dos grupos muda; quem representa cada um continua o melhor
+			groups.sort(Comparator.comparing(List::getFirst, ProfileJobScorer.NEWEST_FIRST));
+		}
 		int from = (int) Math.min((long) page * size, groups.size());
 		int to = (int) Math.min((long) from + size, groups.size());
-		return PageResponse.from(new PageImpl<>(groups.subList(from, to), PageRequest.of(page, size), groups.size()));
+		List<ProfileJobMatchResponse> items = groups.subList(from, to)
+			.stream()
+			.map(ProfileJobSearch::toResponse)
+			.toList();
+		return PageResponse.from(new PageImpl<>(items, PageRequest.of(page, size), groups.size()));
 	}
 
 	/**
@@ -202,12 +213,12 @@ public class ProfileJobSearch {
 
 	// A lista já vem ordenada: o primeiro de cada grupo é o melhor e a ordem dos grupos
 	// se mantém
-	private static List<ProfileJobMatchResponse> group(List<Evaluation> sorted) {
+	private static List<List<Evaluation>> group(List<Evaluation> sorted) {
 		Map<String, List<Evaluation>> groups = new LinkedHashMap<>();
 		for (Evaluation evaluation : sorted) {
 			groups.computeIfAbsent(groupKey(evaluation.job()), (key) -> new ArrayList<>()).add(evaluation);
 		}
-		return groups.values().stream().map(ProfileJobSearch::toResponse).toList();
+		return new ArrayList<>(groups.values());
 	}
 
 	private static String groupKey(Job job) {
